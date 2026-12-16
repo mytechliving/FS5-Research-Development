@@ -1,0 +1,143 @@
+FS5 v4.03 application prepared-state audit
+Offline static review; 2026-11-26
+
+Conclusion
+==========
+The reviewed application handlers distinguish UPDATER_READY/status 1 from
+the reset-button state/status 2 and the action that enables update mode.
+UPDATER_READY itself does not call enableUpdateMode in the model handler.
+The bounded view state dispatcher does not turn status 1 into its reset
+action. This resolves the direct READY-to-reset concern in these functions.
+
+It does NOT establish that every accepted guard exchange is free of
+persistent effects or asynchronous restart paths across the entire system.
+Disconnect, cancellation, other event sources, framework entry/exit effects,
+and every indirect caller were not exhaustively traced. No live command was
+sent, device enumerated, camera state changed, or custom payload developed.
+
+The parent investigation reports that the current official 4.03 candidate
+is rejected as not newer than the installed firmware, before visible READY.
+The reported dialog maps to status 0x142 in the host; this status value was
+not captured from USB traffic in that attempt.
+Therefore this package does not supply a supported accepted-preparation
+test, independently of the remaining whole-application uncertainty.
+
+Input and address convention
+============================
+firmware/unpacked-v403/firmware.tar_unpacked/0700_part_image/
+  dev/nflasha15_unpacked_unpacked/lib/libObj.so
+Size 22511844; SHA256:
+eb174c22ece457613046a21f9a5842f0b997ff69ea141a070f71b43271cab617
+
+Addresses below are fresh v4.03 ELF virtual addresses, not process addresses.
+Thumb function addresses are shown with the low bit cleared. v4.02 model
+and view addresses were not reused. The UFP library is byte-identical across
+the extracted v4.02/v4.03 trees; see camera-handler-review.txt for hashes.
+
+Saved evidence in this directory:
+  prepared-model-v403-disassembly.txt
+  prepared-view-v403-disassembly.txt
+  prepared-view-actions-v403-disassembly.txt
+  prepared-state-tables-v403.txt
+The broad linear disassemblies include literal pools/table bytes decoded as
+instructions. Decoded TBB entries in the last file identify actual branches.
+
+READY path: wrapper and model
+============================
+1. Successful stock UFP guard completion at 0x1588 calls helper 0xdec with
+   value 1, using synchronous OSAL destination 0x00870257/source 0x004b0233.
+   This is the accepted branch, distinct from the initial BUSY/header-window
+   response and from the same-version rejection.
+2. libObj UpdaterWrapper::callback starts at 0x3b1358. Its value-1 branch
+   at 0x3b1392..0x3b13a2 selects event 0x16120002 (UPDATER_READY), then
+   constructs/queues the application event at 0x3b1404..0x3b140a.
+3. ModelUserUpdate initializer 0x6ae9a8 registers READY, DISPLAY_RESET_BTN,
+   EXIT, WRITE, and lens-update events. Its status field is this+0x84;
+   initialization sets it to 0. Its active flag is this+0x88.
+4. Event mapper 0x6aeb20 maps READY 0x16120002 to model action 3. Dispatcher
+   0x6af2b0/table 0x6af2bc routes action 3 through 0x6af2dc to 0x6af1f8.
+5. Handler 0x6af1f8 processes READY by selecting 1 at 0x6af22c and storing
+   that value to this+0x84 at 0x6af232. The shared tail logs and returns.
+   It contains no call to UpdaterWrapper::enableUpdateMode.
+
+Other status values in this same handler are:
+  0x16120003 DISPLAY_RESET_BTN -> 2
+  0x16120004 EXIT              -> 0
+  0x16120005 WRITE             -> 3
+  0x16120006 ERROR branch      -> 5
+  lens result helper          -> 4 or 5
+The ERROR branch exists, but its event was not in the reviewed initializer's
+subscription list; the complete delivery path for it was not established.
+
+Separate reset/enable path
+=========================
+The model event mapper maps generic request/event 2 to model action 2.
+Dispatcher 0x6af2b0 routes action 2 through 0x6af2d4 to helper 0x6aec52.
+That helper calls UpdaterWrapper::enableUpdateMode through PLT 0x1a21a0
+at 0x6aec5a. This is a different action from READY's action 3.
+
+UpdaterWrapper::enableUpdateMode at 0x3b1614 sends internal value 3 to
+OSAL destination 0x004b0233 at 0x3b1666..0x3b1674. The stock UFP callback
+handles this value via a path that sets updater mode and requests system
+transition. The stock updater-mode script changes persistent /setting
+flags and syncs; that mode-entry path is not a read-only operation.
+camera-handler-review.txt contains the script and external SWITCH evidence.
+
+Bounded ViewUserUpdate state table
+=================================
+View factory is 0x91cb02; constructor is 0x91c924.
+Status getter 0x91cd64 queries model/USER_UPDATE request 0, parameter 0x100.
+Predicate dispatcher 0x91cdf2/table 0x91cdfe routes:
+  predicate 0 -> 0x91cb26, generic framework predicate (not fully resolved)
+  predicate 1 -> 0x91cb32, true
+  predicate 2 -> 0x91cb3c, status == 2
+  predicate 3 -> 0x91cddc, status == 3
+  predicate 4 -> 0x91cdb8, status == 4 or status == 5
+
+State dispatcher 0x91ce30/table 0x91ce50 reads a framework current-state
+number and current-event number. Numeric IDs below are retained because
+human UI/state names were not independently recovered.
+
+Current state | Event       | Relevant result
+0             | 0x11012001  | Predicate 0 true: next state 1, action 9.
+1             | 1           | Status 2: next state 2; status 3: state 4;
+                            | status 4/5: state 5. Status 1 selects none.
+1             | 2           | Predicate 1 true: action 0 (select view).
+1             | 4           | Action 2 (conditional YUV mute).
+1             | 6           | Action 6 (backup read and view selection).
+1             | 0x11012003  | Predicate 0 false: state 3, action 3 (unmute).
+2             | 3           | Action 1 (reset/enable request).
+3             | 0x11012003  | Predicate 0 true: state 1, action 9.
+4             | 1           | Status 3: action 8 (progress); status 4/5:
+                            | next state 5.
+
+The reset route is state 2 plus event 3 at 0x91ceee..0x91cef6, which selects
+view action 1. Action dispatcher 0x91d010/table 0x91d01e sends action 1
+through 0x91d030 to helper 0x91cbac. That helper sends request 2 to
+model/USER_UPDATE at 0x91cbbc, then a separate request to model/ROOT.
+This links the reset action to the model's separate enable action above.
+The reviewed status-change route reaches state 2 only for status 2,
+not READY status 1. The producer/meaning of every generic event, including
+event 3, remains outside this bounded review.
+
+Observed view effects and limits
+===============================
+Action 0 selects view/USER_UPDATE (0x91cb98).
+Action 2 helper 0x91cc0c conditionally requests model/YUV_MUTE=true and
+sets a local flag; action 3 helper 0x91cc6c clears mute and its local flag.
+Action 6 helper 0x91ccf0 calls BackupManager::Bkup_Read(0x01070000),
+updates a local field, and selects the update view. This call is a read;
+it does not establish that all view/framework operations avoid writes.
+Action 9 calls 0x91ccdc and then generic action helper 0x91cccc. Their
+complete downstream effects were not exhaustively followed.
+
+These facts support a separate prepared/display state and reset action.
+They do not prove the exact displayed string, all physical button-lock
+behavior, a guaranteed exit procedure, recovery after disconnect, or the
+absence of any delayed transition sourced elsewhere. EXIT's model status
+assignment to 0 is not evidence of a complete safe cancellation procedure.
+
+A targeted Thumb direct-branch scan found the expected enable/reset call
+sites (0x6aec5a, 0x6af2d8, 0x91d034). It is not an exhaustive indirect-call
+or whole-program side-effect proof. No accepted live GUARD exchange was
+performed as part of this audit.

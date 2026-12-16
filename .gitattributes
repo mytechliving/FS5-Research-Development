@@ -5,3 +5,12 @@
 *.txt text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
+*.sh text eol=lf
+*.patch text eol=lf
+*.inc text eol=lf
+*.csv text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.ps1 text eol=lf
+*.html text eol=lf
+emulator/COPYING text eol=lf

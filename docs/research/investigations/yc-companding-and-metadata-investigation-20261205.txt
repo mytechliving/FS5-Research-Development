@@ -1,0 +1,128 @@
+Sony FS5: RDC companding inference and YC metadata field roles
+2026-12-05. Local firmware, retained evidence and private emulation only.
+
+Result
+The two RDC read/write table pairs fit inverse five-segment companding
+curves. On a 12-bit coded lattice, each inferred read curve agrees exactly
+with a public Sony RAW metadata curve construction. This identifies a
+specific mathematical relationship, not a movie YC decoder. Thirty new
+native leaf-function invocations separately verify display metadata roles.
+No new full QEMU trial, camera operation, pixel transform or recording ran.
+There is still no validated native 4K10-bit422 sample, RAM patch or installer.
+
+RDC relationship: inference checked against native constants
+Tools/check_rdc_companding_relationship.py reads the original AV-CAM image,
+rechecks all1,036 instruction windows in the prior RDC replay, and verifies
+48 matching input/output0 register invocations from that receipt. The old
+register writes are reused evidence, not new hardware observations.
+
+Selector1:
+  read thresholds at43702A48:4096,8192,11264,16382
+  write thresholds at43702CEC:1024,3072,6144,16380
+  shared biases:2048,5120,8192,12287
+Selector2:
+  read thresholds at43702A58:8000,10400,12900,14100
+  write thresholds at43702CFC:2000,3200,5700,8100
+  shared biases:4000,7200,10050,12075
+
+For segment index i=number of thresholds strictly below the argument,
+  encode(x)=x*4/(2**i)+bias[i-1]
+  decode(c)=(c-bias[i-1])*(2**i)/4
+with zero bias in segment0. Every knee is continuous and maps exactly to
+the corresponding opposite-side threshold. Exact rational encode/decode
+roundtrips pass for all16,384 source codes for each selector. These rational
+roundtrips do not model quantization or prove a lossless hardware codec.
+
+Independently, LibRaw's Sony RAW TIFF tag7010 handling constructs a4096-entry
+curve from four knees using interval increments1,2,4,8,16. Both inferred
+RDC read curves agree at all4096 points c=4*q with that rule. Selector1's
+maximum is16376. Selector2 reaches17220 and has53 points above16383; actual
+source range and clipping are unresolved. No guessed saturation is added.
+Changing a native knee by one code breaks the native knot correspondence.
+
+Primary reference:
+https://github.com/LibRaw/LibRaw/blob/master/src/metadata/tiff.cpp
+Pinned local copy, retaining its license header:
+Evidence and Other Repositories/rdc-curve-reference-20261205/tiff.cpp
+SHA256 fa0047c0330ad12227f6cedfb25d61aecfd9686e6e4089fe4683027e77350c2f
+The repository URL uses master; the local digest pins the analyzed bytes.
+Result: Analysis/rdc-companding-relationship-20261205.json
+SHA256 6f8883856990cecc30a208f706a338621cb44d1cbde8f48517e61b8e03fcf8aa
+Prior native register receipt SHA256:
+3dce45431248d0da5595afec9e69afbc437a58cf463794da23d1425ad5b1c179
+
+This is RAW-style curve evidence. There is no demonstrated connection from
+these RDC tables, or the missing SA EBC module, to the captured compressed
+movie YC packets. Integer rounding, stored bit packing and pixel ownership
+remain unknown. The model receives no new RDC pixel implementation.
+
+YC display metadata: new execution of original leaf functions
+Tools/replay_vph_yc_metadata_helpers.py runs complete original leaf functions
+on private valid inputs. Fifteen cases each run with A5 and5A output poison.
+All30 invocations pass, checking73 distinct original instruction windows.
+Inputs remain unchanged; every expected output byte is written and output
+padding retains its poison. No supplied function return, patched instruction,
+MMIO or hardware completion is used. The controls are not observed camera
+calls and do not test invalid enum paths.
+
+Firmware diagnostic signatures, resolved from original literal values,
+provide the roles below. They do not provide numeric sample-depth names.
+
+ 436B96A0: set_vph_dcd_info(VPH_ENUM_ONXOFF*, PIN_YC_IMAGE_SIZE_INFO*)
+   source+2F values0/1 copy to output0/1.
+ 436B97A8: set_vph_yc_phase_info(VPH_ENUM_YC_PHASE*, PIN_YC_YC_STATE_INFO*)
+   state+2 values0/1 copy to output0/1.
+ 436B980C: set_vph_yrange_colorspace_info(..., PIN_YC_YC_STATE_INFO*)
+   (state[0],state[1]) -> output:
+   (0,0)->1; (0,1),(0,2),(0,4)->2; (0,3)->4; (1,0)->0; (1,3)->3.
+   Other values reach diagnostics in the retained decompilation; those
+   branches were not executed by this valid-input replay.
+ 43B0449E: signature unresolved, neutral placement-helper label retained.
+   (source[31],state[3]) -> three output words:
+   (0,0)/(0,1)->(1,0,3); (1,0)->(0,0,0); (1,1)->(1,0,0).
+
+Retained function436BAE00 obtains separate base/image and YC-state records,
+then calls these helpers. Its output offsets are20(DCD),38(range/colorspace),
+70(phase), and24/3C/40(placement outputs). It also calls436B9704, whose
+diagnostic signature names aspect; that non-leaf function was not replayed.
+This caller mapping is retained decompilation, not a new full-call execution.
+Result: Analysis/vph-yc-metadata-helper-replay-20261205.json.
+SHA256 b98f52644a85b3267b4442ca85b5734c1251f78e7ce168468f5e0864f8cbf8e4
+Post-run inspection rechecked every recorded instruction against the original
+image and confirmed exact source/state read sets:2F/none(DCD),none/2(phase),
+none/0,1(range/colorspace), and31/3(placement).
+
+Rejected or narrowed leads, retained to avoid repeating them
+1. Functions4367917C/436793E0 print JPEG decode/encode request structures.
+   Their inputYuvColorSpace/outputYuvColorSpace offsets21/35 must not name
+   fields at those offsets in the recording source or either VPH structure.
+   Original labels/expressions: sdf-compact-image-field-labels-20261205.json.
+2. Firmware43B52B82 uses message value7010 through43853DEC's100-byte internal
+   message dispatch. Matching LibRaw's TIFF tag number does not make this a
+   TIFF writer. Exploratory filename rdc-sony-curve-tag-writer-20261205.json
+   is not a finding; rdc-tag7010-callers-20261205.json records the distinction.
+3. SDF ycCompress/yRange/colorimetry labels exist, but the bounded PIC scans
+   found no direct references to those three strings. A retained-decompiler
+   literal-expression pass likewise did not link them to field loads.
+   This does not prove that no indirect reference exists. Do not infer a
+   structure layout solely from their order in the string pool.
+4. The exploratory sdf-image-info-diagnostic-print and sdf-image-info-print-
+   fields exports contain error/event or message wrappers, not a verified
+   image-field printer. rc-colorspace-sdf-validation-20261205.json contains
+   PIN CONNECT IN/OUT diagnostics, not a color-space validator. Their old
+   filenames are retained for provenance and are not semantic evidence.
+
+Reproduction from workspace root, choosing unused output paths
+  python Tools/check_rdc_companding_relationship.py --output Analysis/NEW-rdc-relationship.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_vph_yc_metadata_helpers.py --output Analysis/NEW-vph-metadata.json
+The second command uses the existing pinned ARM Unicorn library. It runs
+locally; no service-shell connection or camera access occurs.
+
+Next executable gap
+The native RC constructors are already reproduced; the unresolved boundary
+is the actual compressed YC sample transform and then Beaune's hardware
+input/encoding behavior. These metadata and curve results constrain further
+work but cannot supply those pixel stages. Increasing an allocation, changing
+a color-space enum or completing a command queue cannot demonstrate10-bit
+precision. A calibrated source/output witness or an independently verified
+movie YC decoder is still required before installing a pixel model.

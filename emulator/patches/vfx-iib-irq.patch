@@ -1,0 +1,30 @@
+--- a/hw/arm/sony_a6000.c
++++ b/hw/arm/sony_a6000.c
+@@ -183,6 +183,7 @@
+     bool fs5_nand_bootstrap;        /* explicit synthetic NAND boot table */
+     bool fs5_nand_persist;          /* existing writable session NAND */
+     bool fs5_virtual_imager;       /* opt-in simulated receiver calibration */
++    bool fs5_vfx_iib;              /* opt-in opaque VFX data transport */
+     bool fs5_spica_control;        /* opt-in command-only completion model */
+     char *fs5_sensor_input;
+     struct Fs5SensorPipeline *fs5_sensor;
+@@ -2756,6 +2757,9 @@
+             aif[i] = qdev_new("cxd90014-aif");
+             qdev_prop_set_uint64(aif[i], "base", aifg[i].base);
+             qdev_prop_set_uint32(aif[i], "nch", aifg[i].nch);
++            qdev_prop_set_bit(aif[i], "fs5-vfx-iib-at-boot",
++                s->fs5_profile && s->fs5_vfx_iib &&
++                (aifg[i].base == 0xf3800000 || aifg[i].base == 0xf3900000));
+             qdev_prop_set_bit(aif[i], "frame-sync", i < 2);
+             if (s->still_capture &&
+                 (aifg[i].base == 0xF3800000 || aifg[i].base == 0xF3900000 ||
+@@ -2791,7 +2795,8 @@
+                 sysbus_connect_irq(SYS_BUS_DEVICE(aif[i]), 1,
+                                    pic[GIC_ID(aifg[i].irq1)]);
+             }
+-            if (aifg[i].irq3 && (s->still_capture || aifg[i].irq3 < 77 ||
++            if (aifg[i].irq3 && (s->still_capture ||
++                (s->fs5_profile && s->fs5_vfx_iib) || aifg[i].irq3 < 77 ||
+                                  aifg[i].irq3 > 78)) {
+                 sysbus_connect_irq(SYS_BUS_DEVICE(aif[i]), 3,
+                                    pic[GIC_ID(aifg[i].irq3)]);

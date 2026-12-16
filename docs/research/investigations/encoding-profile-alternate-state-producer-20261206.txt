@@ -1,0 +1,135 @@
+FS5 AV-CAM alternate selector-state producer
+2026-12-06; static trace of the hash-matched v4.03 AV-CAM image
+
+Image identity
+AV-CAM SHA-256: 50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+Image VA base: 0x43541000
+Primary profile-selection review: Analysis/encoding-profile-selection-review-20261205.txt
+
+New result
+FUN_4360E97C is called by ActivateEncode at 0x4360F5F6, immediately after
+FUN_4360D280 at 0x4360F5EE. FUN_4360D280 selects and copies a 0x38-byte
+activation/configuration row. FUN_4360E97C then adjusts that local record and
+sets encoder-object state consumed by the later sequence-row selector. The
+selector byte's immediate producer is also identified: ActivateEncode copies
+request byte +0x85 into encoder-object +0x3C4. The request field's upstream
+writer and product meaning remain unknown.
+
+Caller evidence
+FUN_4360F4AC (ActivateEncode) constructs a local record using
+FUN_4361055C, calls FUN_4360D280, then calls FUN_4360E97C. Original Thumb
+listing:
+  0x4360F5EE BL 0x4360D280
+  0x4360F5F6 BL 0x4360E97C
+  0x4360F7E0 BL 0x43AB7BD0
+The partially restored local record is passed to the later call, so the
+helper's writes to its other bytes remain available there.
+
+Selector byte producer
+ActivateEncode copies the selector input directly from its request block:
+  0x4360F4B2 LDRB.W r3,[r1,#0x85]
+  0x4360F4BE STRB.W r3,[r0,#0x3C4]
+Thus object+0x3C4 is request byte +0x85 at this entry. This is a confirmed
+argument-level data-flow link, not a semantic label. The known upstream
+request update method copies its second argument into object+0x428 via
+FUN_43AA10C2, but the original producer of that second argument's byte +0x85
+has not been located. The AVSC envelope's menu/product meaning is unresolved.
+
+Additional sequence-builder caller route
+FUN_4360E498 is the encoder vtable slot+0x04 Rec/update method. When its
+state comparisons fail (0x4360E49C-0x4360E4CC), it marks object+0x2C, copies
+the incoming second block with FUN_43AA10C2 at 0x4360E4D8, copies the third
+block into object+0x4B4..+0x4C4, and dispatches slot+0x08 at 0x4360E4F0.
+The matched vtable entry +0x08 is 0x43AA13C0; that function performs cleanup
+and clears object+0x3C0/+0x3C1 at 0x43AA13F6/0x43AA13FA. The Rec/update
+method then dispatches vtable slot+0x58 at 0x4360E508. The matched vtable
+entry +0x58 is Thumb pointer 0x4360E011, so this call reaches
+FUN_4360E010. This is a second confirmed indirect caller route into the
+sequence builder, in addition to activation completion FUN_43610C0C.
+
+The equality path at 0x4360E4CC branches to 0x4360E524 and skips that
+reconfiguration sequence. In that path the method still copies the second
+argument block with FUN_43AA10C2, but the sequence builder is not called.
+This establishes a state-change trigger for the sequence builder. It does
+not identify the external caller that invokes vtable slot+0x04 or prove that
+the +0x85 byte in this method's second block is the same source instance as
+the +0x85 byte supplied to ActivateEncode.
+
+FUN_4360E97C control and writes
+Original instructions establish these branches:
+  0x4360E980 LDRB.W r3,[r0,#0x3C4]
+  0x4360E986 CMP r3,#0
+  0x4360E988 BEQ 0x4360EA3C
+  0x4360E98A BL 0x43623D04
+  0x4360E994 LDR r0,[r3,#0xC]       ; object+0x1A0C is used by the following lookup
+  0x4360E996 BL 0x43A778A8
+  0x4360E99E BL 0x43AABD70
+  0x4360E9A4 BEQ 0x4360EA3C
+
+If either gate fails, 0x4360EA3E and 0x4360EA42 clear object bytes +0x3C0
+and +0x3C1, then return. If the gates pass:
+  0x4360E9A6 loads object+0x4A8 (format code); 0x4360E9AA compares it to 6.
+  For format 6 and width 1920 (object+0x47E == 0x780), the function calls
+  0x43AA17C8. On success it writes 0x62 to record+0x0B and 2 to record+9
+  (0x4360E9BA-0x4360E9C6); if object+0x4B4 == 0x19 it writes 2002 or 2400
+  to record+0x2E according to object+0x474 (0x4360E9C8-0x4360E9E0). If the
+  helper fails, it writes 0x60 to record+0x0B at 0x4360EA02.
+  For format 6 and width 3840 (0xF00), timing selector object+0x114 values
+  2 or 3 write 0x80 to record+0x0B at 0x4360E9F4-0x4360E9F6; other values
+  write 0x84 at 0x4360E9FC-0x4360EA02. The 2/3 branch also sets object+0x3C1
+  to 1 at 0x4360EA12.
+  For format codes 7/8, 0x4360EA06-0x4360EA0E writes decimal 100 to
+  record+0x0B and then sets object+0x3C1 to 1. Other format values pass
+  through without these record-byte writes.
+  The successful gated path creates/initializes objects at object+0x1A28 and
+  +0x1A2C (0x4360EA16-0x4360EA32), then sets object+0x3C0=1 at 0x4360EA36.
+
+Relation to profile selection
+The same encoder object is later passed to FUN_4360E010, whose sequence path
+calls FUN_4360D2C4/FUN_4360CFB4. FUN_4360CFB4 checks object+0x3C0 and, when
+nonzero, calls FUN_4360CEF8 with object+0x3C4 instead of using only its
+ordinary width/timing map. In FUN_4360CEF8, format 6 maps selector values 1..5
+to alternate row indices; for width 3840, the values map to rows 37..41
+(selector 1..5 respectively). This makes the activation-time +0x3C0 write a
+confirmed producer of state that changes the later sequence-row selection.
+
+The record passed to FUN_4360E97C is the activation/configuration record
+populated by FUN_4360D280, which copies 14 words (56 bytes) from a table with
+0x38-byte rows. It is distinct from the 64-byte command-0x11 AVC sequence
+record built by FUN_4360D2C4. Equal byte offset +0x0B does not imply equal
+field semantics. Values 0x60, 0x62, 0x80, 0x84 in this activation record are
+not demonstrated to be H.264 profile IDC values.
+
+Evidence versus interpretation
+Confirmed by original instructions: the direct ActivateEncode calls; the
+gate on object+0x3C4 and lookup result; conditional record writes; and
+object+0x3C0/+0x3C1 writes. The alternate selector table behavior is visible
+in the recovered FUN_4360CEF8 and its original caller in FUN_4360CFB4.
+
+Interpretation: this activation code controls an alternate recording mode or
+policy. Its product label, why the two gates enable it, the meaning of the
+record byte, and the origin of object+0x3C4 are not proven. The 64-byte AVC
+sequence profile byte remains a separate field later overwritten by its own
+conditional table and configuration-key paths.
+
+Next functions/state to inspect
+1. Trace ActivateEncode's request-block byte +0x85 and FUN_4360E498's second
+   block to their common caller/producer; recover AVSC/menu labels and
+   reachability for alternate selector values 1..5.
+2. Identify the two results consumed by FUN_4360E97C's gate: inspect
+   FUN_43623D04, FUN_43A778A8, and FUN_43AABD70 with the owning object fields.
+3. Resolve writes of object+0x1A18, the index used by FUN_4360D2C4's separate
+   8-byte secondary table.
+4. Trace the activation record into its receiver and Beaune interpretation,
+   while keeping it distinct from command 0x11's AVC sequence profile.
+5. Continue tracing command-0x11 profile inputs and config key 0x00570004;
+   no runtime menu-to-profile mapping or encoded precision is established.
+
+Artifacts reviewed
+Previous Research/analysis/av-cam-v403-2026-11-28/exports/disassembly.txt
+Previous Research/analysis/av-cam-v403-2026-11-28/exports/decompiled/av_cam_00.c
+Analysis/encoding-profile-selection-instructions-and-replay-20261205-v2.json
+Analysis/encoding-profile-vtable-callers-20261205.json
+
+No firmware, camera, patch, emulator device model, or clip was changed or
+validated by this static analysis.

@@ -1,0 +1,116 @@
+FS5 saved flash dump: offline layout and integrity findings
+Review date: 2026-11-27 America/New_York (artifact timestamps use UTC)
+
+Input: [local path removed]
+Size: 506,462,208 bytes = 483 MiB = 494,592 KiB.
+SHA-256: 894e4ceba815f9fd5fccb33e35d83f43ed744e06f8dfd65d49bc1a9626c0ddc3
+
+The file length exactly matches the user's reported /proc/partitions size for
+nflasha0. Eleven nonzero partition sizes also match that supplied runtime
+listing. Filesystem/container signatures appear at the exact offsets in the
+stock v4.03 partinf.conf, strongly supporting a consistent logical flash-device
+image. This establishes neither raw NAND/OOB/bad-block coverage nor a tested
+restoration procedure. It is not a RAM dump or an atomic filesystem snapshot.
+
+Scope and preservation
+----------------------
+All operations read local saved files. No USB access, camera commands, mounts,
+firmware edits, native code execution, or writes to the supplied image/extraction
+were performed. Only this review directory received reports and a host-side
+inspection script. Input size/mtime remained unchanged during the analysis.
+Filenames, sizes and hashes were recorded; settings/calibration contents were
+not printed or extracted.
+
+Partition observations
+----------------------
+ p1  0x00040000   6 MiB  FAT12; 6 files, 1 directory, 4,947,991 file bytes.
+ p2  0x00640000  13 MiB  FAT12; 9 files, 4 directories, 1,512,609 file bytes.
+ p3  0x01340000  30 MiB  TPZL compressed system container.
+ p4  0x03140000  20 MiB  Unidentified raw extent; not uniformly zero or FF.
+ p5  0x04540000  60 MiB  Unidentified raw extent; not uniformly zero or FF.
+ p6  0x08140000   5 MiB  FAT12; no active files/directories.
+ p7  0x08640000   4 MiB  Entire partition consists of FF bytes.
+p10  0x08A40000  25 MiB  FAT12; 5 files, 1 directory, 1,651,027 file bytes.
+p11  0x0A340000   6 MiB  FAT12; empty root, all data clusters free.
+p15  0x0A940000 100 MiB  TPZL compressed user container.
+p23  0x10D40000   3 MiB  MBR with one type-1 entry: LBA1, 6,143 sectors.
+                         That entry contains FAT12 and 42 regular files.
+
+The configured p7 label is Rootfs, but its full FF content does not constitute
+a recovered filesystem. p4 is labelled MPR Flash Backup in stock configuration;
+this inspection does not decode its format. p5 is labelled Warm Boot Image and
+mounted /wbi in stock configuration, making it a possible saved-state source;
+nonuniform content alone does not establish its validity, age, contents, or
+equivalence to current working RAM. Neither raw extent was interpreted as code.
+
+The region after the last configured partition, from 0x11040000 to the end of
+the saved device image, is 220,987,392 bytes and consists entirely of FF bytes.
+The leading 0x40000 bytes before p1 were hashed but not decoded.
+
+Exact stock v4.03 comparisons
+----------------------------
+p3: All 12,369,952 bytes of the packaged compressed nflasha3 image match the
+    saved flash at p3's start, byte for byte. SHA-256:
+    a737bed1a42cceb9f3375dfb93b6e6513a9c758224db4bf961ff93757c0e1151
+    The remaining 19,087,328 partition bytes are neither all FF nor all zero;
+    do not describe the entire remainder as erased padding.
+
+p15: All 63,763,056 bytes of the packaged compressed nflasha15 image match the
+     saved flash at p15's start, byte for byte. SHA-256:
+     815144cb1954d1db369bd18c6213102d1bf590d5d48a0b5b2027b613c6791189
+     The remaining 41,094,544 partition bytes are all FF.
+
+These comparisons establish the stored compressed-image bytes, not a fresh
+query of the currently running camera firmware or every possible boot source.
+No decompression was necessary for these direct comparisons.
+
+p23: The 3,145,216-byte nested FAT filesystem, at absolute offset0x10D40200,
+     exactly matches the earlier saved normal-mode PMHOME filesystem image:
+     SHA-256 f5178a943fb6d433a73797cc4f5c04adff3585a30a2d434a076e3906dc972740
+     See pmhome-comparison.json for the earlier artifact path. This verifies
+     the correspondence between that exposed volume and p23's nested image.
+
+Useful diagnostic files already present in this saved dump
+---------------------------------------------------------
+Stock configuration maps p10 to /tmp. Its active FAT entries include:
+  /kikilog.dat             622,592 bytes
+  /uipc_stat_kernel.txt      1,439 bytes
+Their hashes, first clusters and allocation metadata are in layout-inventory.json.
+They can be extracted offline; no further camera read is necessary to obtain
+these particular saved bytes. Their meanings/freshness are not inferred here.
+The other p10 files are config.spec and two packaged image assets.
+
+Stock configuration maps p11 to /log, but in this capture:
+  - The complete 16,384-byte root directory is zero.
+  - All 382 data clusters have free FAT entries.
+  - All 6,273,536 bytes after the data-region start are FF.
+No active, deleted-directory, or residual data-region log bytes were identified
+in p11. This does not establish absence of runtime logs elsewhere or in RAM.
+The exact additional profile is saved in log-partition-profile.json.
+
+p2 settings includes Backup.bin and Backup.bak, each 707,344 bytes, plus stock
+configuration names. These are camera-specific evidence to preserve, not proof
+of a complete recoverable calibration backup. Their values were not inspected.
+
+Existing fs5-nflasha folder
+--------------------------
+All six regular files in [local path removed]'s active
+files, by size and SHA-256: boot/initrd.img, boot/loadaddr.txt, boot/vmlinux.bin,
+dat2, dat3, p1chksum. The folder represents the first FAT filesystem only; it
+does not contain an extraction of the remaining saved device image.
+
+Method and practical limitations
+--------------------------------
+inspect_flash_layout.py opened the input rb, checked the configured extents,
+hashed them, and used a bounded FAT12 directory/chain reader. It validates FAT
+entry bounds/cycles and long-name checksums, and does not follow symbolic links.
+All encountered FAT directories parsed without error. Existing p1 extraction
+and the previously acquired p23 filesystem provide independent comparisons.
+No attempt was made to decode p4/p5, reconstruct past deleted data in other
+partitions, verify physical-media reliability, or test restore/recovery.
+
+Companion artifacts:
+  layout-inventory.json        Exact geometry, hashes and active file metadata.
+  log-partition-profile.json   Empty p11 verification.
+  pmhome-comparison.json       Earlier exposed-volume byte comparison.
+  inspect_flash_layout.py      Reproducible offline parser (exclusive report output).

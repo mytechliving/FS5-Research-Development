@@ -1,0 +1,99 @@
+--- a/hw/misc/cxd90014_vph.c
++++ b/hw/misc/cxd90014_vph.c
+@@ -93,7 +93,8 @@
+      */
+     bool uyvy_by_shape;
+     QEMUTimer *tick, *lower, *vtick, *vlower, *sysv_1v_timer;
+-    qemu_irq irq_sysv, irq_v101, irq_v102;
++    qemu_irq irq_sysv, irq_v101, irq_v102, irq_avif;
++    bool fs5_avif_irq99_probe;
+     qemu_irq vd_out;                /* -> evsel engine frame (source 29) */
+     qemu_irq sysv_vd_out;           /* -> DFE SyncSeq 1V clock (60 Hz) */
+     bool sysv_cold;
+@@ -169,6 +170,7 @@
+ {
+     VphState *s = opaque;
+     qemu_set_irq(s->irq_sysv, 0);
++    qemu_set_irq(s->irq_avif, 0);
+     qemu_set_irq(s->vd_out, 0);
+ }
+ 
+@@ -179,6 +181,16 @@
+ 
+     s->frame++;
+     qemu_set_irq(s->irq_sysv, 1);
++    /* FS5 original IRQ table binds 99 to AV-CAM 43690b31, which sends
++     * native C20219 messages to the MC VSync listeners. The board lacked
++     * this wire. Explicit experiment only: one pulse per existing model V,
++     * after the two initialization writes made by 43690dac. The phase
++     * and frequency selections at +44 are not yet hardware-qualified.
++     * No application queue, codec result, or picture is fabricated here. */
++    if (s->fs5_avif_irq99_probe && (s->sysv[0x4c / 4] & 1) &&
++        (s->sysv[0x50 / 4] & 1)) {
++        qemu_set_irq(s->irq_avif, 1);
++    }
+     qemu_set_irq(s->vd_out, 1);
+     timer_mod(s->vlower, now + 200 * SCALE_US);
+     timer_mod(s->vtick, now + V_US * SCALE_US);
+@@ -590,6 +602,9 @@
+ {
+     VphState *s = opaque;
+     s->sysv[off / 4] = v;
++    if ((off == 0x4c || off == 0x50) && !(v & 1)) {
++        qemu_set_irq(s->irq_avif, 0);
++    }
+     if (!s->sysv_running && v != 0 &&
+         (off == 0x010 || off == 0x020 || off == 0x02C ||
+          off == 0x030 || off == 0x100)) {
+@@ -624,6 +639,7 @@
+     }
+     memset(s->sysv, 0, sizeof(s->sysv));
+     s->frame = 0;
++    qemu_set_irq(s->irq_avif, 0);
+     s->aif_started = 0;
+     s->osd_visible = 0;
+     s->line_visible = 0;
+@@ -669,6 +685,7 @@
+     sysbus_init_irq(sbd, &s->irq_sysv);
+     sysbus_init_irq(sbd, &s->irq_v101);
+     sysbus_init_irq(sbd, &s->irq_v102);
++    sysbus_init_irq(sbd, &s->irq_avif);
+     s->tick = timer_new_ns(QEMU_CLOCK_VIRTUAL, vph_tick, s);
+     s->lower = timer_new_ns(QEMU_CLOCK_VIRTUAL, vph_lower, s);
+     s->vtick = timer_new_ns(QEMU_CLOCK_VIRTUAL, vph_vtick, s);
+@@ -715,6 +732,7 @@
+ };
+ 
+ static const Property vph_props[] = {
++    DEFINE_PROP_BOOL("fs5-avif-irq99-probe", VphState, fs5_avif_irq99_probe, false),
+     DEFINE_PROP_BOOL("sysv-cold", VphState, sysv_cold, false),
+     DEFINE_PROP_BOOL("scan-without-arm", VphState, scan_without_arm, false),
+     DEFINE_PROP_BOOL("uyvy-by-shape", VphState, uyvy_by_shape, false),
+--- a/hw/arm/sony_a6000.c
++++ b/hw/arm/sony_a6000.c
+@@ -464,9 +464,13 @@
+         stub[A6K_STUB_TABLE + i] = w;
+     }
+     if (s->fs5_profile) {
+-        /* Keep SPIs level-triggered until FS5 drivers configure them. */
++        /* Physical FS5 GICD_ICFGR6 reads d5557ff5 on recovered stock
++         * boot f2d29375: modeled frame sources 98/99/101/102 are edges.
++         * Preserve only these measured trigger bits here; other SPI
++         * defaults remain unchanged. IRQ99 pulse generation is opt-in. */
+         stub[14] = 0xe3a05000; /* mov r5, #0 (ICFGR9) */
+-        stub[23] = stub[24] = stub[25] = 0;
++        stub[23] = 0x28a0;
++        stub[24] = stub[25] = 0;
+     }
+     for (size_t i = 0; i < ARRAY_SIZE(stub); i++) {
+         stub[i] = cpu_to_le32(stub[i]);
+@@ -2646,6 +2650,9 @@
+     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, pic[GIC_ID(98)]);
+     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 1, pic[GIC_ID(101)]);
+     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 2, pic[GIC_ID(102)]);
++    if (s->fs5_profile) {
++        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 3, pic[GIC_ID(99)]);
++    }
+ 
+     /* timing-event selector 0xF3C30000, IRQ 83 (8 ch) / 84 (10 src) */
+     DeviceState *vph = dev;

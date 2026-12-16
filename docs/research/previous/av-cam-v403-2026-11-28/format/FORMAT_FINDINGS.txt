@@ -1,0 +1,129 @@
+FS5 v4.03 av-cam.bin: offline format and import-layout findings
+===========================================================
+
+Input:
+  FS5_Extracted_Firmware/FS5_Firmware_Analysis/main_boot/av-cam.bin
+Size: 12014616 bytes (0x00B75418)
+SHA-256: 50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+
+Result
+------
+The supplied file is a raw ORIL image with directly decodable little-endian
+ARM and Thumb instructions. There is no outer decompression step needed before
+static disassembly of this image. This statement does not exclude embedded
+compressed assets elsewhere in the binary. Whole-file searches found no ELF,
+LZPT, TPZL, or gzip signature; signature searches alone are not a universal
+compression detector.
+
+The candidate link/image base 0x43541000 is independently corroborated by this
+v4.03 header and code; it was not imported from the v4.02 analysis. The linear
+file coordinate map is:
+  image_address = 0x43541000 + file_offset
+  file offsets [0x00000000, 0x00B75418)
+  image addresses [0x43541000, 0x440B6418)
+This is an analysis/link-address coordinate. It does not independently prove
+the camera's physical RAM mapping or loader permissions.
+
+Header evidence (all words little-endian)
+----------------------------------------
+ file offset    value         verified interpretation
+ 0x0000         0xEA00000A    ARM B to file offset 0x30 (PC+8 + 10*4)
+ 0x0004         0x4C49524F    ASCII ORIL
+ 0x0008         0x00000004    preserved header word; likely format identifier
+ 0x000C         0x43541044    points to ARM stub at file 0x44
+ 0x0010         0x43541058    points to ARM stub at file 0x58
+ 0x0014         0x435410B4    points to metadata at file 0xB4, NOT verified code
+ 0x0018         0x43541068    points to ARM stub at file 0x68
+ 0x001C         0x43541078    points to ARM stub at file 0x78
+ 0x0020         0x43541088    points to ARM stub at file 0x88
+ 0x0024         0x43541098    points to ARM BX LR at file 0x98
+ 0x0028         0x4354109C    points to ARM BX LR at file 0x9C
+ 0x002C         0x435410A0    points to ARM BX LR at file 0xA0
+
+Nine pointer differences independently equal 0x43541000. The word at file
+0x8E0 also contains 0x43541058, and the ARM instruction at file 0x50 loads it
+using a PC-relative literal load. The pointer at file 0x28 is header data; a
+function at file offset 0x28 would be a false entry caused by decoding data.
+
+Bounded code/data classification at the image start
+--------------------------------------------------
+ [0x0000,0x0004) ARM branch instruction; entry flows to 0x30.
+ [0x0004,0x0030) Header words/data; do not disassemble as Thumb or ARM code.
+ [0x0030,0x0044) ARM entry stub ending BX R0.
+ [0x0044,0x0058) ARM wrapper, BLX to Thumb target 0x145C8, then BX LR.
+ [0x0058,0x0068) ARM wrapper, BLX to Thumb target 0x147AC, then BX LR.
+ [0x0068,0x0078) ARM wrapper, BLX to Thumb target 0x14840, then BX LR.
+ [0x0078,0x0088) ARM wrapper, BLX to Thumb target 0x51FE4C, then BX LR.
+ [0x0088,0x0098) ARM wrapper, BLX to Thumb target 0x51FE6A, then BX LR.
+ [0x0098,0x009C) ARM BX LR stub.
+ [0x009C,0x00A0) ARM BX LR stub.
+ [0x00A0,0x00A4) ARM BX LR stub.
+ [0x00A4,0x00A8) Zero word; leave as padding/data.
+ [0x00A8,0x00B4) ARM LDR/ADD/BX LR sequence, not one of the header pointers.
+ [0x00B4,0x00D8) Metadata words, semantic schema unresolved.
+ [0x00D8,0x0100) Zero bytes, leave as data/padding.
+
+All intervals are file offsets, end-exclusive. Thumb sample decoding at each
+BLX target yields coherent Thumb/Thumb-2 prologues and calls. Sample endpoints
+are not asserted to be complete function boundaries.
+
+Metadata words, not a validated segment table
+-------------------------------------------
+ 0x00B4  0x00000000
+ 0x00B8  0x44033C80  (inside image; candidate relative offset 0xAF2C80)
+ 0x00BC  0x00078A38
+ 0x00C0  0x43D47189  (inside image; candidate relative offset 0x806189)
+ 0x00C4  0x00277AB0
+ 0x00C8  0x4412F000  (outside file-backed image)
+ 0x00CC  0x00000004
+ 0x00D0  0x44240FFC  (outside file-backed image)
+ 0x00D4  0x00000004
+
+No validated section-boundary, relocation, or permission schema was established
+from these words. In particular, do not fabricate BSS/file-backed blocks at
+the out-of-image addresses, or call the pointer at 0xB4 a function. The image
+ends with 12 zero bytes; padding is not evidence of executable free space.
+
+Suggested Ghidra import layout
+-----------------------------
+Import as a raw binary, little-endian 32-bit ARM, using ARM:LE:32:v7 as an
+analysis language compatible with the observed ARM/Thumb-2 instructions. This
+language choice is not an independent identification of the exact processor.
+Load the complete file as one initialized block at 0x43541000. Keep compiler
+and ABI assumptions provisional. Do not invent ELF sections or BSS.
+
+Mark the header words and metadata ranges above as data. Seed ARM/TMode=0 at
+file offsets 0, 0x44, 0x58, 0x68, 0x78, 0x88, 0x98, 0x9C, and 0xA0. Entry 0
+reaches 0x30 by its branch. The separate 0xA8 stub may be considered as an
+additional explicitly identified sequence. Set Thumb/TMode=1 at the five
+normalized BLX destination addresses and follow control flow. Do not label
+the whole file Thumb or convert every pointer/zero run to code. Treat other
+code/data boundaries as unresolved until references establish them.
+
+Reviewed reference-script limitations
+------------------------------------
+The local reference files were read as text, not imported or executed:
+  references/zv-e10-re/research/firmware/oril_header.py
+  references/zv-e10-re/research/firmware/oril_segments.py
+
+oril_header.py:10 reads a different hardcoded dump at import time. Its table
+heuristic at line 41 requires addresses below 0x40000000 and therefore excludes
+the FS5 image coordinate found here.
+
+oril_segments.py:19-20 similarly reads a hardcoded external dump, and line 31
+hardcodes a different camera's base 0x635C6000. Its line-27 loop excludes 0x2C,
+so it emits eight words despite calling them nine. Its PC-register comparison
+at line 52 uses integer 13; this environment's ARM_REG_PC is 11. The new parser
+uses the named ARM_REG_PC constant and all nine pointer words.
+
+These exploratory scripts are not an authoritative ORIL section format. Their
+hardcoded paths/bases and speculative padding conclusions were not applied.
+
+Artifacts and verification
+--------------------------
+inspect_oril_format.py: new offline parser, strict expected input size/hash,
+explicit bounds, named Capstone register constants, exclusive report creation.
+oril-format.json: parsed header, pointer relationships, ARM literal pools,
+Thumb target samples, unresolved metadata, limitations and Capstone version.
+header-stubs-disassembly.txt: bounded disassembly with both file and image
+coordinates. No firmware code was executed and no device was accessed.

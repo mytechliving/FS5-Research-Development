@@ -1,0 +1,258 @@
+va,size,purpose,source
+0x43541004,4,"ORIL image signature, four ASCII bytes.",fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541008,4,ORIL header word with value 4; field semantics unresolved.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x4354100c,4,ORIL pointer 0 targets identified ARM entry at 0x43541044.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541010,4,ORIL pointer 1 targets identified ARM entry at 0x43541058.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541014,4,ORIL pointer 2 targets ORIL metadata block at 0x435410b4.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541018,4,ORIL pointer 3 targets identified ARM entry at 0x43541068.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x4354101c,4,ORIL pointer 4 targets identified ARM entry at 0x43541078.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541020,4,ORIL pointer 5 targets identified ARM entry at 0x43541088.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541024,4,ORIL pointer 6 targets identified ARM entry at 0x43541098.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43541028,4,ORIL pointer 7 targets identified ARM entry at 0x4354109c.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x4354102c,4,ORIL pointer 8 targets identified ARM entry at 0x435410a0.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x435410a4,4,Defined data word between ORIL entry stubs; zero in v4.03.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x435410b4,36,Nine ORIL metadata words identified as data. Field layout remains unresolved.,fs5-research/analysis/av-cam-v403-2026-11-28/scripts/FS5Prepare.java
+0x43be6698,64,"Format-specific command template 71 for Movie(MXF_SSTP), indexed by native builder 0x4360D568.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be67d8,64,"Format-specific command template 76 for Movie(MXF_HD422), indexed by native builder 0x4360D568.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be6918,56,"Camera-to-codec initialization template 0, mode 0x0, input 1440 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6950,56,"Camera-to-codec initialization template 1, mode 0x0, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6988,56,"Camera-to-codec initialization template 2, mode 0x0, input 1440 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be69c0,56,"Camera-to-codec initialization template 3, mode 0x0, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be69f8,56,"Camera-to-codec initialization template 4, mode 0x0, input 1440 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6a30,56,"Camera-to-codec initialization template 5, mode 0x0, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6a68,56,"Camera-to-codec initialization template 6, mode 0x0, input 1440 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6aa0,56,"Camera-to-codec initialization template 7, mode 0x0, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6ad8,56,"Camera-to-codec initialization template 8, mode 0x0, input 1440 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6b10,56,"Camera-to-codec initialization template 9, mode 0x0, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6b48,56,"Camera-to-codec initialization template 10, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6b80,56,"Camera-to-codec initialization template 11, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6bb8,56,"Camera-to-codec initialization template 12, mode 0x0, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6bf0,56,"Camera-to-codec initialization template 13, mode 0x0, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6c28,56,"Camera-to-codec initialization template 14, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6c60,56,"Camera-to-codec initialization template 15, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6c98,56,"Camera-to-codec initialization template 16, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6cd0,56,"Camera-to-codec initialization template 17, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6d08,56,"Camera-to-codec initialization template 18, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6d40,56,"Camera-to-codec initialization template 19, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6d78,56,"Camera-to-codec initialization template 20, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6db0,56,"Camera-to-codec initialization template 21, mode 0x5, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6de8,56,"Camera-to-codec initialization template 22, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6e20,56,"Camera-to-codec initialization template 23, mode 0x22, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6e58,56,Zero-filled slot 24 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6e90,56,Zero-filled slot 25 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6ec8,56,"Camera-to-codec initialization template 26, mode 0x6, input 720 x 480.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6f00,56,"Camera-to-codec initialization template 27, mode 0x6, input 720 x 576.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6f38,56,"Camera-to-codec initialization template 28, mode 0x30, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6f70,56,"Camera-to-codec initialization template 29, mode 0x30, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6fa8,56,"Camera-to-codec initialization template 30, mode 0x30, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be6fe0,56,"Camera-to-codec initialization template 31, mode 0x30, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7018,56,"Camera-to-codec initialization template 32, mode 0x30, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7050,56,"Camera-to-codec initialization template 33, mode 0x30, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7088,56,"Camera-to-codec initialization template 34, mode 0x30, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be70c0,56,"Camera-to-codec initialization template 35, mode 0x30, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be70f8,56,"Camera-to-codec initialization template 36, mode 0x30, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7130,56,Zero-filled slot 37 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7168,56,Zero-filled slot 38 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be71a0,56,"Camera-to-codec initialization template 39, mode 0x24, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be71d8,56,"Camera-to-codec initialization template 40, mode 0x24, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7210,56,"Camera-to-codec initialization template 41, mode 0x24, input 3840 x 2160.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7248,56,"Camera-to-codec initialization template 42, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7280,56,"Camera-to-codec initialization template 43, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be72b8,56,"Camera-to-codec initialization template 44, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be72f0,56,"Camera-to-codec initialization template 45, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7328,56,"Camera-to-codec initialization template 46, mode 0x0, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7360,56,"Camera-to-codec initialization template 47, mode 0x0, input 640 x 360.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7398,56,"Camera-to-codec initialization template 48, mode 0x0, input 640 x 360.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be73d0,56,"Camera-to-codec initialization template 49, mode 0x0, input 640 x 360.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7408,56,"Camera-to-codec initialization template 50, mode 0x0, input 640 x 360.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7440,56,"Camera-to-codec initialization template 51, mode 0x0, input 640 x 360.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7478,56,Zero-filled slot 52 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be74b0,56,Zero-filled slot 53 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be74e8,56,Zero-filled slot 54 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7520,56,Zero-filled slot 55 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7558,56,Zero-filled slot 56 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7590,56,Zero-filled slot 57 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be75c8,56,Zero-filled slot 58 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7600,56,Zero-filled slot 59 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7638,56,Zero-filled slot 60 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7670,56,Zero-filled slot 61 in the camera-to-codec initialization table.,fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be76a8,56,"Camera-to-codec initialization template 62, mode 0x40, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be76e0,56,"Camera-to-codec initialization template 63, mode 0x40, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7718,56,"Camera-to-codec initialization template 64, mode 0x40, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7750,56,"Camera-to-codec initialization template 65, mode 0x40, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7788,56,"Camera-to-codec initialization template 66, mode 0x40, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be77c0,56,"Camera-to-codec initialization template 67, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be77f8,56,"Camera-to-codec initialization template 68, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7830,56,"Camera-to-codec initialization template 69, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7868,56,"Camera-to-codec initialization template 70, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be78a0,56,"Camera-to-codec initialization template 71, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be78d8,56,"Camera-to-codec initialization template 72, mode 0x40, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7910,56,"Camera-to-codec initialization template 73, mode 0x40, input 1920 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7948,56,"Camera-to-codec initialization template 74, mode 0x40, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7980,56,"Camera-to-codec initialization template 75, mode 0x40, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be79b8,56,"Camera-to-codec initialization template 76, mode 0x40, input 1920 x 1080.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be79f0,56,"Camera-to-codec initialization template 77, mode 0x40, input 1440 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7a28,56,"Camera-to-codec initialization template 78, mode 0x40, input 1440 x 540.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7a60,56,"Camera-to-codec initialization template 79, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7a98,56,"Camera-to-codec initialization template 80, mode 0x40, input 1280 x 720.",fs5-research/analysis/retool/FS5_V403_ARM_RECORD_RESULT.json
+0x43be7c10,64,"AVC sequence template 5, selected for AVCHD. Coded raster 1920 x 1088, profile IDC 100, level IDC 40.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be7c90,64,"AVC sequence template 7, selected for AVCHD. Coded raster 1920 x 1088, profile IDC 100, level IDC 40.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be7cd0,64,"AVC sequence template 8, selected for Movie(AVC). Coded raster 1440 x 1088, profile IDC 100, level IDC 40.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be7d10,64,"AVC sequence template 9, selected for AVCHD. Coded raster 1920 x 1088, profile IDC 100, level IDC 40.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be7f50,64,"AVC sequence template 18, selected for Movie(XAVC). Coded raster 3840 x 2160, profile IDC 100, level IDC 51.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be8250,64,"AVC sequence template 30, selected for XAVC HD. Coded raster 1920 x 1088, profile IDC 122, level IDC 41.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be8290,64,"AVC sequence template 31, selected for XAVC HD. Coded raster 1920 x 1088, profile IDC 122, level IDC 41.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be82d0,64,"AVC sequence template 32, selected for XAVC HD. Coded raster 1920 x 1088, profile IDC 122, level IDC 41.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be8490,64,"AVC sequence template 39, selected for XAVC QFHD. Coded raster 3840 x 2160, profile IDC 100, level IDC 51.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be84d0,64,"AVC sequence template 40, selected for XAVC QFHD. Coded raster 3840 x 2160, profile IDC 100, level IDC 51.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be8510,64,"AVC sequence template 41, selected for Movie(MXF_AVC_LONG). Coded raster 3840 x 2160, profile IDC 100, level IDC 51.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be8c90,64,Zero-filled AVC slot 71 for Movie(MXF_SSTP); that family uses a separate format-specific command builder.,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43be8dd0,64,Zero-filled AVC slot 76 for Movie(MXF_HD422); that family uses a separate format-specific command builder.,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43becdb4,12,Encoder result dispatch descriptor for event 0x22 (stream-end).,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43becdcc,12,Encoder result dispatch descriptor for event 0x31 (encoded access-unit output).,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43beddec,24,"VIO activation rule 0: 3840 x 2160, timing key 0, activation mode 0x2.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede04,24,"VIO activation rule 1: 3840 x 2160, timing key 1, activation mode 0x1.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede1c,24,"VIO activation rule 2: 3840 x 2160, timing key 2, activation mode 0x0.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede34,24,"VIO activation rule 3: 1280 x 720, timing key 3, activation mode 0xf.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede4c,24,"VIO activation rule 4: 1280 x 720, timing key 5, activation mode 0xe.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede64,24,"VIO activation rule 5: 1920 x 1080, timing key 0, activation mode 0x12.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede7c,24,"VIO activation rule 6: 1920 x 1080, timing key 1, activation mode 0xa.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bede94,24,"VIO activation rule 7: 1920 x 1080, timing key 2, activation mode 0x9.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedeac,24,"VIO activation rule 8: 1920 x 1080, timing key 3, activation mode 0x11.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedec4,24,"VIO activation rule 9: 1920 x 1080, timing key 5, activation mode 0x10.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bededc,24,"VIO activation rule 10: 1920 x 540, timing key 4, activation mode 0xd.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedef4,24,"VIO activation rule 11: 1920 x 540, timing key 6, activation mode 0xc.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedf0c,24,"VIO activation rule 12: 1920 x 1080, timing key 7, activation mode 0x4.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedf24,24,"VIO activation rule 13: 1920 x 1080, timing key 8, activation mode 0x3.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedf3c,24,"VIO activation rule 14: 1440 x 540, timing key 4, activation mode 0x18.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43bedf54,24,"VIO activation rule 15: 1440 x 540, timing key 6, activation mode 0x17.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43c12f9c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 2112 x 2176, 2112 x 2176, 2100 x 2160. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c1342c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 1152 x 1088, 1152 x 1088, 1140 x 1080. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c138bc,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 2080 x 2176, 2080 x 2176, 2068 x 2160. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c13d4c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 1952 x 440, 1944 x 440, 1920 x 432. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c141dc,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 1952 x 1088, 1944 x 1088, 1920 x 1080. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c1466c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 992 x 224, 984 x 224, 960 x 216. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c14afc,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 4128 x 2174, 4104 x 2172, 4096 x 2160. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c14f8c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 1248 x 1088, 1248 x 1088, 1236 x 1080. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c1541c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 2272 x 2176, 2272 x 2176, 2260 x 2160. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c158ac,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 1248 x 1088, 1248 x 1088, 1236 x 1080. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c15d3c,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 2272 x 2176, 2272 x 2176, 2260 x 2160. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c161cc,208,"Imaging geometry descriptor selected by 0x43709728. First reported geometry pairs are 1152 x 1088, 1152 x 1088, 1140 x 1080. Known prefix through the pair at +0xCC.",bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c168e0,28,Seven DFE DDR test coordinates consumed by the address-line diagnostic at 0x4370CE20.,fs5-research/analysis/retool/FS5_V403_OPENGATE_AND_HIGH_SPEED_BUFFER.md
+0x43c179c8,272,DFE pictures-per-group lookup indexed by DFE mode 0 through 67 at 0x4370EB18.,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x43c18908,72,IMX110 geometry row 0 for sensor mode 0x1: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18950,72,IMX110 geometry row 1 for sensor mode 0xb: active image 4096 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18998,72,IMX110 geometry row 2 for sensor mode 0x5: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c189e0,72,IMX110 geometry row 3 for sensor mode 0x7: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18a28,72,IMX110 geometry row 4 for sensor mode 0x13: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18a70,72,IMX110 geometry row 5 for sensor mode 0x1f: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18ab8,72,IMX110 geometry row 6 for sensor mode 0x20: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18b00,72,IMX110 geometry row 7 for sensor mode 0x22: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18b48,72,IMX110 geometry row 8 for sensor mode 0x26: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18b90,72,IMX110 geometry row 9 for sensor mode 0x25: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18bd8,72,IMX110 geometry row 10 for sensor mode 0x2b: active image 1920 x 432.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18c20,72,IMX110 geometry row 11 for sensor mode 0x2c: active image 960 x 216.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18c68,72,IMX110 geometry row 12 for sensor mode 0x21: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18cb0,72,IMX110 geometry row 13 for sensor mode 0x2a: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18cf8,72,IMX110 geometry row 14 for sensor mode 0x2d: active image 1920 x 432.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18d40,72,IMX110 geometry row 15 for sensor mode 0x2e: active image 960 x 216.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18d88,72,IMX110 geometry row 16 for sensor mode 0x28: active image 3840 x 2160.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18dd0,72,IMX110 geometry row 17 for sensor mode 0x48: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18e18,72,IMX110 geometry row 18 for sensor mode 0x4a: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18e60,72,IMX110 geometry row 19 for sensor mode 0x40: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18ea8,72,IMX110 geometry row 20 for sensor mode 0x41: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18ef0,72,IMX110 geometry row 21 for sensor mode 0x42: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18f38,72,IMX110 geometry row 22 for sensor mode 0x43: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18f80,72,IMX110 geometry row 23 for sensor mode 0x46: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c18fc8,72,IMX110 geometry row 24 for sensor mode 0x47: active image 1920 x 1080.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x43c1bc44,324,Camera-mode to DFE-mode lookup. 0x437DBF1C indexes 81 words for camera modes 1 through 81.,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x43c24b10,8,AVCHD configuration index 0 for 1080 image lines and firmware frame-rate key 0.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b18,8,AVCHD configuration index 1 for 720 image lines and firmware frame-rate key 0.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b20,8,AVCHD configuration index 2 for 540 image lines and firmware frame-rate key 1.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b28,8,AVCHD configuration index 3 for 1080 image lines and firmware frame-rate key 2.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b30,8,AVCHD configuration index 4 for 720 image lines and firmware frame-rate key 2.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b38,8,AVCHD configuration index 5 for 540 image lines and firmware frame-rate key 3.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b40,8,AVCHD configuration index 6 for 1080 image lines and firmware frame-rate key 4.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b48,8,AVCHD configuration index 7 for 1080 image lines and firmware frame-rate key 5.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b50,8,AVCHD configuration index 8 for 1080 image lines and firmware frame-rate key 6.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b58,8,AVCHD configuration index 9 for 720 image lines and firmware frame-rate key 4.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b60,8,AVCHD configuration index 10 for 720 image lines and firmware frame-rate key 5.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b68,8,AVCHD configuration index 11 for 720 image lines and firmware frame-rate key 6.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b70,8,AVCHD configuration index 12 for 360 image lines and firmware frame-rate key 0.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b78,8,AVCHD configuration index 13 for 360 image lines and firmware frame-rate key 2.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b80,8,AVCHD configuration index 14 for 360 image lines and firmware frame-rate key 4.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b88,8,AVCHD configuration index 15 for 360 image lines and firmware frame-rate key 5.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c24b90,8,AVCHD configuration index 16 for 360 image lines and firmware frame-rate key 6.,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43c2aa3c,84,"AIF transfer configuration row 0, mode word 0x0.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2aa90,84,"AIF transfer configuration row 1, mode word 0x0.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2aae4,84,"AIF transfer configuration row 2, mode word 0x0.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ab38,84,"AIF transfer configuration row 3, mode word 0x0.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ab8c,84,"AIF transfer configuration row 4, mode word 0x1.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2abe0,84,"AIF transfer configuration row 5, mode word 0x1.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ac34,84,"AIF transfer configuration row 6, mode word 0x1.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ac88,84,"AIF transfer configuration row 7, mode word 0x1.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2acdc,84,"AIF transfer configuration row 8, mode word 0x2.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ad30,84,"AIF transfer configuration row 9, mode word 0x2.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ad84,84,"AIF transfer configuration row 10, mode word 0x2. Matched the camera's retained QFHD transfer registers.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2add8,84,"AIF transfer configuration row 11, mode word 0x2.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ae2c,84,"AIF transfer configuration row 12, mode word 0x3.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ae80,84,"AIF transfer configuration row 13, mode word 0x3.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2aed4,84,"AIF transfer configuration row 14, mode word 0x3.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2af28,84,"AIF transfer configuration row 15, mode word 0x3.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2af7c,84,"AIF transfer configuration row 16, mode word 0x4.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2afd0,84,"AIF transfer configuration row 17, mode word 0x4.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b024,84,"AIF transfer configuration row 18, mode word 0x4.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b078,84,"AIF transfer configuration row 19, mode word 0x4.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b0cc,84,"AIF transfer configuration row 20, mode word 0x7.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b120,84,"AIF transfer configuration row 21, mode word 0x7.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b174,84,"AIF transfer configuration row 22, mode word 0x8.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b1c8,84,"AIF transfer configuration row 23, mode word 0x8.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b21c,84,"AIF transfer configuration row 24, mode word 0x9.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b270,84,"AIF transfer configuration row 25, mode word 0x9.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b2c4,84,"AIF transfer configuration row 26, mode word 0xa.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b318,84,"AIF transfer configuration row 27, mode word 0xa.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b36c,84,"AIF transfer configuration row 28, mode word 0xb.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b3c0,84,"AIF transfer configuration row 29, mode word 0xb.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b414,84,"AIF transfer configuration row 30, mode word 0xc.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b468,84,"AIF transfer configuration row 31, mode word 0xc.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b4bc,84,"AIF transfer configuration row 32, mode word 0xd.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b510,84,"AIF transfer configuration row 33, mode word 0xd.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b564,84,"AIF transfer configuration row 34, mode word 0xe.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b5b8,84,"AIF transfer configuration row 35, mode word 0xe.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b60c,84,"AIF transfer configuration row 36, mode word 0xf.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b660,84,"AIF transfer configuration row 37, mode word 0xf.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b6b4,84,"AIF transfer configuration row 38, mode word 0x10.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b708,84,"AIF transfer configuration row 39, mode word 0x10.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b75c,84,"AIF transfer configuration row 40, mode word 0x10.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b7b0,84,"AIF transfer configuration row 41, mode word 0x10.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b804,84,"AIF transfer configuration row 42, mode word 0x11.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b858,84,"AIF transfer configuration row 43, mode word 0x11.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b8ac,84,"AIF transfer configuration row 44, mode word 0x11.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b900,84,"AIF transfer configuration row 45, mode word 0x11.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b954,84,"AIF transfer configuration row 46, mode word 0x12.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b9a8,84,"AIF transfer configuration row 47, mode word 0x12. Matched the camera's retained HD transfer registers.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2b9fc,84,"AIF transfer configuration row 48, mode word 0x13.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2ba50,84,"AIF transfer configuration row 49, mode word 0x13.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2baa4,84,"AIF transfer configuration row 50, mode word 0x13.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2baf8,84,"AIF transfer configuration row 51, mode word 0x13.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bb4c,84,"AIF transfer configuration row 52, mode word 0x14.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bba0,84,"AIF transfer configuration row 53, mode word 0x14.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bbf4,84,"AIF transfer configuration row 54, mode word 0x14.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bc48,84,"AIF transfer configuration row 55, mode word 0x14.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bc9c,84,"AIF transfer configuration row 56, mode word 0x15.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bcf0,84,"AIF transfer configuration row 57, mode word 0x15.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bd44,84,"AIF transfer configuration row 58, mode word 0x15.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bd98,84,"AIF transfer configuration row 59, mode word 0x15.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bdec,84,"AIF transfer configuration row 60, mode word 0x16.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2be40,84,"AIF transfer configuration row 61, mode word 0x16.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2be94,84,"AIF transfer configuration row 62, mode word 0x16.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bee8,84,"AIF transfer configuration row 63, mode word 0x16.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bf3c,84,"AIF transfer configuration row 64, mode word 0x17.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bf90,84,"AIF transfer configuration row 65, mode word 0x17.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2bfe4,84,"AIF transfer configuration row 66, mode word 0x18.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x43c2c038,84,"AIF transfer configuration row 67, mode word 0x18.",fs5-research/scripts/fs5_qfhd_ram_review.py
+0x44051c40,8,IMX110 driver vtable header: zero offset-to-top and pointer to the class RTTI.,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x44051c48,28,"IMX110 driver virtual address point, known prefix through the initialization handler at slot +0x18.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x44063d24,20,"Recorder result-error definition for reason 0x15 (ResCom Value), callback 0x43AA1A92 and diagnostic 0xE00A.",fs5-research/scripts/fs5_arm_record_result.py
+0x44074ac4,100,IMX110 constructor registration table: 25 sensor-mode IDs in geometry-row order.,bionz-x-research-main/emulators/fs5/logs/recording-map-20261130T014130712Z/v403-dci-geometry.json
+0x44075308,8,"IMX110 class RTTI, known two-word prefix with type-information vtable and encoded class-name pointer.",bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md

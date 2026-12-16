@@ -6,8 +6,8 @@ This public tree was built using an explicit source allowlist and fresh Git hist
 | --- | --- |
 | Authored research summaries, small original analysis tools, synthetic parser test code, and publication checks | All Sony-supplied firmware, update payloads, unpacked images, vendor binaries and manuals. |
 | Public tool and documentation links | Camera flash and RAM backups, media, device-specific settings, raw observations and logs, generated decompilation, VM and emulator state, third-party checkouts, and experimental flasher/patch packages. |
-| Descriptions of emulator findings and their limitations | The current emulator integration, which depends on a separately sourced base tree and needs a standalone source and licensing review. |
+| QEMU overlay, patches, host tools, test source and emulator findings | Local builds, writable NAND and SD images, guest logs, generated files, and private experiment fixtures. |
 
 The tools operate on user-supplied data. Keep locally generated reports, clips, firmware and emulator state outside the Git index. The public-tree checker rejects unexpected indexed paths and checks the contents of allowed files for common secrets and identifying strings. Human review remains necessary for substantive additions.
 
-The maintainer has not supplied a redistribution license for the original project materials. Public visibility does not grant a license. Third-party projects remain governed by their own terms.
+The QEMU overlay and marked source retain their existing GPL notices. Third-party projects remain governed by their own terms. The maintainer has not selected an umbrella license for the remaining original materials.

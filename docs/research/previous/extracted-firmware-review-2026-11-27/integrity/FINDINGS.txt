@@ -1,0 +1,84 @@
+Extracted FS5 package integrity audit
+Date: 2026-11-27 America/New_York
+
+Package reviewed:
+[local path removed]
+
+MATERIAL FINDING: TEN CASE-COLLIDING CONTENT STREAMS ARE NOT PRESERVED
+The CSV lists912included regular files totaling138,680,852bytes. On this
+Windows host there are902distinct content files totaling138,622,564bytes.
+All902preserved content files match their corresponding inventory hashes.
+Ten additional inventory rows resolve to another file whose name differs
+only by case; those ten size/hash checks fail. This is not merely a reported
+count discrepancy: each pair has different expected bytes.
+
+The package contains914actual regular files:902content and12support files.
+The support files are six root-level report/script/inventory files plus six
+symbol listings. No unexpected additional content file was found.
+
+Exact affected inventory rows (CSV line includes header as line1):
+Line  Lost original name under rootfs/lib/xtables/   Stored Windows spelling
+1371  libipt_TTL.so                                libipt_ttl.so
+1377  libxt_MARK.so                                libxt_mark.so
+1382  libxt_tos.so                                 libxt_TOS.so
+1389  libxt_SET.so                                 libxt_set.so
+1394  libxt_RATEEST.so                             libxt_rateest.so
+1396  libxt_TCPMSS.so                              libxt_tcpmss.so
+1399  libxt_CONNMARK.so                            libxt_connmark.so
+1402  libip6t_HL.so                                libip6t_hl.so
+1413  libipt_ECN.so                                libipt_ecn.so
+1422  libxt_DSCP.so                                libxt_dscp.so
+
+For example, the manifest expects libipt_TTL.so to be4616bytes/SHA256
+eccbf43829d82de6ad1be9dfe71c7f256e23b5123b651b0ea7b5be72cbd9ff5e.
+That Windows lookup returns libipt_ttl.so's4672bytes/SHA256
+56a2f973d13fe0a48986f81f032530b3a953b837c024f28fd9b45e1cae5c924e.
+
+The MD's912files/count (lines138-140) describes the intended source bundle,
+not the contents actually preserved under these Windows path lookups. Its
+zero-parser-error statement (line141) comes from the supplied extraction
+manifest and does not establish a lossless later package extraction.
+
+CORROBORATION AND EXISTING RECOVERY EVIDENCE
+Compared774included inventory rows with existing independently verified
+stock/case-safe references. All774inventory entries match those reference
+sizes/hashes. Actual package bytes match764; the remaining10are exactly the
+case-collision losses above. The missing byte streams are already preserved
+in the older numbered initrd-case-safe export under:
+fs5-research/analysis/image-layout-review-2026-11-26/initrd-case-safe/
+The corresponding filenames, in the same order as the table, are:
+0029.bin,0035.bin,0040.bin,0047.bin,0052.bin,0054.bin,0057.bin,0060.bin,
+0071.bin,0080.bin. Their bytes and hashes were freshly checked for this audit.
+Its manifest.json preserves original Linux names and metadata. No recovery
+copy or modification of the supplied package was performed by this audit.
+
+WHAT MATCHES
+- CSV and extraction_manifest.json each contain2224entries and agree on
+  original path,kind,size,SHA256,mode,uid,gid,mtime,target with0differences.
+- Kinds are928regular-file records,105directories,207symlinks,984special
+  entries. Original extraction paths are unique with case respected.
+- Sixteen regular-file records are explicitly excluded from the package:
+  eleven raw partition copies, two expanded partition containers, two initrd
+  images, and the packed embedded-updater image. Their omission is declared
+  by included_file=False and is separate from the ten unintended case losses.
+- All11raw partition sizes/hashes in the extraction manifest match direct
+  read-only hashing of the corresponding extents in fs5-nflasha.bin.
+- The entire current flash image SHA256 is:
+  894e4ceba815f9fd5fccb33e35d83f43ed744e06f8dfd65d49bc1a9626c0ddc3
+  It is506,462,208bytes, matching the independently verified acquisition.
+- The manifest reports errors=[]; that is preserved as a reported fact,
+  not a substitute for the actual on-disk hash comparisons above.
+
+SCOPE
+Only regular saved host files were read. No supplied extractor, firmware
+binary, or extracted shell script was executed. No camera, USB, console,
+live process, service-entry route, acquisition code or native handler was
+accessed. Settings/calibration file contents were not printed or decoded.
+No input artifact was changed. Audit files are confined to this directory.
+
+Artifacts:
+package-integrity.json - Every included row's expected/actual size/hash,
+                        collision groups, omitted rows, reference checks,
+                        source/partition checks, metadata file hashes.
+audit_package.py      - Reproducible host-only verifier; refuses an existing
+                        package-integrity.json output.

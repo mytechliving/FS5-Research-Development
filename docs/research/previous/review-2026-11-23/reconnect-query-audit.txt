@@ -1,0 +1,85 @@
+FS5 normal-mode reconnect/version-query audit
+Reviewed 2026-11-23 local / 2026-11-24 UTC. Offline source inspection only.
+No camera commands, native payload work, guard wiring, or loader work performed.
+
+Scope
+  analysis/review-2026-11-23/query_fs5_version.py
+  tools/Sony-PMCA-RE/pmca/usb/driver/windows/msc.py
+  tools/Sony-PMCA-RE/pmca/usb/driver/windows/setupapi.py
+  tools/Sony-PMCA-RE/pmca/usb/{__init__,sony}.py
+
+Conclusion
+The existing outbound whitelist is narrowly scoped: exact empty-body INIT1 and
+QUERY_VERSION0x20, SCSI TEST UNIT READY, and SCSI INQUIRY. It does not allow
+CHK_GUARD, switching mode, loading a helper/firmware, memory access, COMPLETE,
+raw sector writes, or an actual bus reset. The separate native-payload task
+remains stopped. Reconnect discovery and this query are independent of it.
+
+Minimal defensive changes recommended to the root-owned query script
+1. Preserve the successful earlier camera-version-query.json. Create a unique
+   timestamped report with exclusive creation, preferably reserving the output
+   before camera operations. Include the query script's own SHA256 as well as
+   library hashes. Record failure separately; never overwrite the prior result.
+2. Require one INIT followed by one QUERY, paired with exactly one response each;
+   store expected command ID rather than just the shared0x7a CDB. Latch failure
+   and reject further operations after failure. Keep the existing operation/time
+   budgets and no-retry behavior. Reject all nonempty command bodies.
+3. Validate the full response header and lengths before returning data to PMCA.
+   Stock v4.02 UFP mutates the request buffer in place, retaining command ID,
+   protocolVersion0x100, sequence0 and reserved request bytes; responseId must1.
+   Body sizes are INIT20 and QUERY10. QUERY's first8 bytes hold version pairs;
+   the last2 are an extra backup field. Earlier live report stored parsed
+   versions, not raw headers, so echo validation is supported by static binary
+   evidence rather than a prior captured header. Reject mismatch; no fallback.
+4. Do not turn expected empty-media TEST UNIT READY sense into a successful
+   firmware query or a hard requirement for medium readiness. PMCA currently
+   ignores TUR sense during device construction. Empty slots can return NOT
+   READY/medium-not-present while INQUIRY/vendor query still work. Require
+   correct identity and successful INIT/QUERY independently, with no retry.
+
+Identity and discovery
+- query() restricts enumeration to USB VID054c/PID0a75 and requires exactly one
+  result. It validates the enumerator handle as an uppercase/lowercase drive
+  letter path, then strips the prefix before _MscDriver because this snapshot
+  otherwise adds the prefix twice. It requires SCSI vendor Sony/model Camcorder
+  before INIT/QUERY. These identify the expected USB family, not a unique serial.
+- Windows MSC enumeration filters GetLogicalDrives to DRIVE_REMOVABLE, maps
+  logical drives and disk interfaces using IOCTL_STORAGE_GET_DEVICE_NUMBER,
+  then correlates disk children with present USB devices. A readable filesystem,
+  nonzero capacity, or inserted card is not required by this code. An accessible
+  removable drive-letter device and successful storage-number mapping ARE
+  required. Therefore PnP may see an empty Sony device while this enumerator
+  returns no device. That result is a discovery limitation, not evidence that
+  the firmware query is unsupported.
+- The discovery path probes OS storage metadata for removable drives/disks.
+  It does not issue the camera's vendor update commands during enumeration.
+- The driver reopens the selected drive path for every command. Disconnect plus
+  drive-letter reassignment between identity check and query is a time-of-check
+  versus time-of-use limitation. Keep the connection stable, record selected
+  identity/path if available, and stop on loss/changed identity. Do not guess
+  PhysicalDrive paths or use an updater-mode PID fallback in this workflow.
+
+Existing upstream cleanup/reliability limitations
+- msc.py _getStorageNumber opens its handle before its try block; an inaccessible
+  unrelated removable drive can abort enumeration. IOCTL exceptions after open
+  are caught and followed by CloseHandle on the ordinary error path.
+- _MscDriver._sendScsiCommand uses a5-second timeout and GENERIC_READ|WRITE to
+  obtain a pass-through handle. DeviceIoControl is followed by CloseHandle but
+  not inside try/finally. A disconnect/exception can leave cleanup to Python/
+  process teardown. Generic write access is needed by this upstream transport;
+  the exact command/data allowlist is the meaningful command-scope restriction.
+- BaseUsbContext.__exit__ is a no-op and does not close those per-call handles.
+- SetupAPI listDeviceClass destroys its handle after normal generator completion;
+  exceptions or early generator abandonment lack a finally cleanup.
+- SonyUpdaterCamera._sendCommand checks only responseId in upstream source;
+  additional header/body validation belongs in the local query wrapper.
+- Upstream busy loops are effectively cut off because QueryGuard raises on a
+  non-OK vendor write/read result rather than returning BUSY to the retry loop.
+- INIT timing fields are parsed and discarded by upstream init(); the local
+  wrapper may honor the stock interval hints (30ms before command,70ms before
+  response) while remaining within the small transaction budget. Do not treat
+  a host timeout as proof a command had no camera-side execution.
+
+Recommendations deliberately avoid broad upstream changes or a new transport.
+Root owns any query-script edits and offline tests. This audit did not edit that
+script, change drivers, run tests, or open a hardware handle.

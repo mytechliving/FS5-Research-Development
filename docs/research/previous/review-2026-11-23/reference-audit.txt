@@ -1,0 +1,110 @@
+FS5 reference-project and transport audit
+Review date: 23 November 2026 (America/New_York)
+
+Conclusion
+
+The recent Sony work includes credible maintainer reports of real camera features, including A7 IV open-gate recording, one A7S III open-gate test body, and A6000 silent capture. No reviewed reference demonstrates internal Sony FS5 3840x2160 genuine 10-bit XAVC-L recording. They supply research methods and examples of cross-subsystem configuration, not a compatible FS5 patch. This is a scoped finding, not proof that no such patch exists anywhere or that FS5 hardware cannot do it.
+
+Scope and method
+
+Enumerated every file under references/ and tools/, inspected Git origins and heads, searched the source/doc trees for FS5, PXW, Beaune, service interfaces and high-depth findings, read the key project readmes/status/port documents, traced the service upload and normal-mode info call chains, and followed the high-depth/Bayer evidence. Online primary repositories and the cited A6000 sources were checked. This is a targeted technical review across all seven project trees; it is not a line-by-line audit of every third-party file or disassembly of every bundled binary. APKs, helper .so files, firmware, executables, archived tools and generated artifacts were inventoried rather than launched. No USB commands, camera access, driver changes, firmware loading, camera writes, payload execution or hardware tests were performed by this reviewer. No test pass is claimed.
+
+The separate parent review covers FS5-specific Windows dump_info_fs5.py and launchers, FS5 firmware probes, the connected body, media headers, official specifications and standards.
+
+Repository inventory and freshness
+
+Counts below exclude .git internals and include generated files/caches where present. The ZV-E1 directory includes FS5-specific local additions and can change while other reviewers work.
+
+Project                                  Files       Bytes
+references/a7iv-open-gate-test               71    32,834,259
+references/a7siii-open-gate-test             91    33,078,864
+references/sony-a7iv-feature-research        31       195,548
+references/zv-e10-re                     3,871   883,546,713
+tools/fwtool.py                             67       247,611
+tools/Sony-PMCA-RE                         256       649,830
+tools/zve1-open-gate-test-main              100    33,210,798
+
+Local heads, verified with git rev-parse/log and compared using read-only git ls-remote origin HEAD:
+
+- ArcaneLantern/a7iv-open-gate-test: cf52b5bfd45c774123407e385dab7125a212209d; matches upstream.
+- ArcaneLantern/a7siii-open-gate-test: 3d721da11885a9dd780150fad4e556b9610b4731; matches upstream.
+- leogenot/sony-a7iv-feature-research: 12582457829e34eae7211df5b0c599fa46b7e5e1; matches upstream.
+- qn06142/zv-e10-re: 7b4a48c4941ed5f3f55efe4da85b55e817cf78a5; upstream 0e56fd7229f43be5979922bd6b3f1b1636e7dd00 adds only a three-line README hiatus notice, dated November 24 in the author's text. The upstream diff was read. Local checkout also has an untracked Rizin ZIP; it was not created or executed here.
+- ma1co/fwtool.py: cdba742b73eed5981480c326aeb30033aabf0223; matches upstream.
+- ma1co/Sony-PMCA-RE: a82f5baaa8e9c3d9f28f94699e860fb2e48cc8e0; matches upstream.
+- ArcaneLantern/zve1-open-gate-test: transferred archive, no local Git identity; current remote HEAD 8feaae7ecf2049cdd18e791c3426f6d646f3b515. Readme status agrees with the local snapshot. This does not certify byte identity of the entire archive.
+
+Git URLs are https://github.com/<owner>/<project> using the names above. No checkout was fetched, pulled or modified during these comparisons.
+
+Real results versus proposals
+
+1. A7 IV: the local kit targets firmware 6.02 and supplies 3840x2560 and 5760x3840 temporary RAM changes. README.md:8-23 documents the modes and the increase to 300 Mb/s for 5.7K XAVC HS 24p. README.md:42 retains an obsolete 100 Mb/s sentence. The current ArcaneLantern profile reports tested 4K open gate at 24p 10-bit 4:2:2 in XAVC S and HS, plus 5.7K. These are maintainer-reported camera results, not clips independently decoded in this audit. Upstream source: https://github.com/ArcaneLantern and https://github.com/ArcaneLantern/a7iv-open-gate-test.
+
+2. A7S III: README.md:3-15 reports one tester's 3840x2560 HEVC/XAVC HS clip at 23.976 fps, 10-bit 4:2:2, 97.5 Mb/s. It explicitly leaves XAVC S tests, long recordings, autofocus/exposure and PAL unreported. Live view glitches on switching from stills to movie; 60p distorted the picture and crashed the tester's camera. PORT_NOTES.md:164-183 describes correcting a sensor-link 10/12-bit mismatch before the reported working result. This is particularly useful evidence that correct file dimensions and table writes can coexist with wrong pixels. Header/profile metadata alone is insufficient. Source: https://github.com/ArcaneLantern/a7siii-open-gate-test.
+
+3. ZV-E1: local README.md:1-23 and current online README say the first attempt restarted when movie mode began and the revised kit was not yet tested. The new revision increases a raw buffer and changes sensor records. Its sentence saying the kit records a full-height file describes intended behavior; the stated test status controls the conclusion. Source: https://github.com/ArcaneLantern/zve1-open-gate-test.
+
+4. A7C II and FX3: neither is in the transferred tree. Both are now listed by the ArcaneLantern organization, so docs/REPOSITORY_REVIEW.md:12 is stale when it says only two kits plus profile exist. The current primary READMEs explicitly mark the A7C II 2.01 and FX3 7.02 ports untested on their target bodies. Sources: https://github.com/ArcaneLantern/a7cii-open-gate-test and https://github.com/ArcaneLantern/fx3-open-gate-test.
+
+5. leogenot A7 IV research: README.md:21-32 separates verified service access, shutter-angle display, an unresolved adjustment gate and hidden LUT implementation without a visible menu. Open gate there is still an unproven older investigation. That does not contradict the later ArcaneLantern field work. It illustrates why stored settings and shared implementation are not sufficient evidence of a usable feature. Source: https://github.com/leogenot/sony-a7iv-feature-research.
+
+6. ZV-E10: the current local tree contains more than an emulator. README.md:24-26 and docs/CURRENT_STATUS.md:13-22 report real bare-metal LCD/runtime work and unsuccessful standalone Bayer acquisition. The more specific research/device/zve10_ram_boot/BAYER_HANDOFF.md:5-7 and LIVE_VIEW.md:406-427 also report ONE factory-service Bayer still frame, 6048x4024, with a matching camera/host hash. Samples were consistent with 14-bit values in 16-bit words; red/blue ordering remained unverified. Do not summarize this as no real Bayer capture. It still does not establish continuous movie Bayer capture, native 10-bit YC movie production, or FS5 encoding. The raw frame and primary capture logs live in the author's ignored .local tree and were not present for independent revalidation here. Sources: https://github.com/qn06142/zv-e10-re and the commit-pinned BAYER_HANDOFF/LIVE_VIEW files at 0e56fd7229f43be5979922bd6b3f1b1636e7dd00.
+
+7. A6000: CliffVale's verification reports matching five published firmware partitions against one body's NAND dump. This is provenance work, not a new video encoder. nicolvus's newer wiki reports working silent shutter, a previously bricked body recovered through SWD, and remaining exposure problems. Its older CONTEXT page is a historical snapshot and should not replace the newer wiki. These are useful static-analysis and recovery lessons; neither demonstrates FS5 UHD10.
+Sources:
+https://github.com/CliffVale/sony-a6000-firmware-research/blob/main/docs/02-phase1-unpacking.md
+https://github.com/CliffVale/sony-a6000-firmware-research/blob/main/docs/04-verification.md
+https://github.com/nicolvus/a6000-fw-decomp/blob/main/CONTEXT.md
+https://github.com/nicolvus/a6000-fw-decomp/wiki/14-Estado-actual
+
+Transfer boundaries and code findings
+
+A. The modern helpers are model/firmware-specific native code. For example, references/a7siii-open-gate-test/windows/tools/camera_tests/CT6_memory_read_check/helper_s3/s3read.c:24 and :44-61 explicitly implement an AArch64 build and AArch64 Linux syscalls. Its expected addresses, runtime maps and coprocessor assumptions are not FS5 addresses. The FS5 local research identifies different 32-bit ARM and Beaune MIPS components. Porting requires tracing each platform boundary; copying a helper or substituting a camera name is insufficient.
+
+B. A diagnostic labelled read-only by these kits is not a passive host read. A7S III README.md:79-86 states it switches to service mode, uploads a helper, runs it and removes it. ct6_level1_run.py:934-978 implements known-answer read, checks for existing files, SET_FILE2 upload, deletion and report retrieval. s3read.c:4-21 documents the constructor loader and result-file creation. The FS5-specific rewritten Windows script is a separate implementation and must be judged on its own source.
+
+C. DeviceInfo.xml is not unique camera identity. The ZV-E1 runner zv_run.py:245-251 explicitly notes A7 IV, A7S III and A7C II share that file; the helper performs additional body checks. The common connection runner ct1_stage2_service.py:161-190 accepts a Sony MSC camera, then invokes the service transition. PMCA's isSonyMscCamera at pmca/usb/sony.py:29-39 only checks manufacturer Sony and generic model DSC/Camcorder. That is not an FS5 exact-model authorization or compatibility test.
+
+D. Selftest can validate simulated protocol behavior without executing the uploaded native bytes. zv_run.py:254-258 returns canned write-helper text for write steps, and the docstring says read helpers use real AArch64 Unicorn code if available, otherwise canned output. Such tests are useful for guards/session flow but must not be cited as hardware encoder evidence.
+
+E. High-depth claims in ZV-E10 were already corrected within that project. In research/firmware/raw_frame_source/verified_yc/evidence/high-depth-review-20261030/REPORT.md:7-21, a supposed encoder builder is a diagnostic logger, supposed packed-frame-size constants are pixel counts, and a supposed pixel-path bypass is a record-copy/pointer operation. producer-depth-20261030/REPORT.md:9-20 traces a real cached depth enum and conversion behavior, while explicitly saying it neither changes the producer nor certifies high-depth samples. The 12-bit selector even maps to 8-bit identifiers in the tested conversion cases. These concrete counterexamples directly support demanding producer/packing evidence on FS5.
+
+F. PMCA has no FS5-specific entry in the reviewed tools/fwtool.py/devices.yml; searches for FS5/PXW in the examined PMCA/fwtool code and data returned none. The OpenMemories supported-device page generates service-support checkmarks for every listed YAML device; a generic checkmark is not an actual FS5 test report. Firmware unpacking using the CXD90014 crypter proves an image format/decryption path, not safe repacking, device access, or a hardware capability. tools/fwtool.py/README.md:5-35 and fwtool/sony/fdat.py:223 identify its intended extraction role.
+
+G. Recovery is not established merely by a successful temporary experiment. PMCA issue 752 reports a working A5000 RAM menu change followed by a persistent package that boot-looped after a completed updater. The report contains evolving hypotheses, not a proven FS5 failure mode. The A6000 wiki describes hardware-assisted recovery on that different body. These are concrete reasons a future FS5 package needs its own boot/recovery validation. Source: https://github.com/ma1co/Sony-PMCA-RE/issues/752.
+
+Normal mass-storage information command audit
+
+However, the full info command is broader than a pure identity query: updater init sends CMD_INIT=0x01 before CMD_QUERY_VERSION=0x20 (pmca/usb/sony.py:420-427,559-569); GPS info uses InitGps with a request body (same file:308-316). An app-install-mode branch can call installApp (usb.py:236-243). A minimal normal-mode version inspection should constrain the selected device and command set and omit unrelated GPS/lens/application paths.
+
+Windows importDriver defaults to native MSC/WPD/driverless contexts plus libusb fallbacks (pmca/commands/usb.py:142-170); explicit native selects native contexts without those fallbacks. Native MSC obtains a device handle using GENERIC_READ|GENERIC_WRITE to issue IOCTL_SCSI_PASS_THROUGH_DIRECT (pmca/usb/driver/windows/msc.py:100-114). This access mask is required for the transport and does not itself write a file. Query packets use SCSI 0x7a data-out followed by data-in (pmca/usb/sony.py:83-104); that command transmission is distinct from persistent camera modification. The source alone cannot promise no undocumented camera-side transient bookkeeping. This reviewer executed none of those calls.
+
+Validation and source checklist
+
+Actually performed: file enumeration; text/code inspection; Git status/log/origin/head queries; git ls-remote for all six checkouts and the ZV-E1 upstream; primary-site browser retrievals; source/status comparisons. No repository or camera test suite was run here.
+
+All GitHub URLs cited by docs/REPOSITORY_REVIEW.md and the core source inventory in this subtask were opened or checked through their raw content equivalents. PMCA issue 752 was retrieved successfully; a second fetch of later lines timed out, so no claim of reading every later comment is made. A cached ZV-E10 master status retrieval initially returned an old November 18 version; commit-pinned retrieval resolved this to the current November 23 status and separate November 24-labelled hiatus note. Primary OpenMemories hardware/device-list pages were read, with official hardware/spec assessment shared with the source reviewer.
+
+Remaining review limits: no independent download/decoding of the maintainers' sample clips, no cryptographic certification of entire archived reference distributions, no broad claim about every Sony research repository on the internet, and no physical FS5 feasibility proof. The key next FS5 evidence remains genuine high-depth sample production at the actual UHD encoder input, the matching Beaune encode configuration, and a decodable recorded clip with measured precision and bitrate.
+
+Supplement: FS5 updater-shell and RAM-modification route
+
+This supplement addresses the user's clarified interest in actual firmware/RAM modification and the supplied official Windows updater. It remains an offline source audit; no body or updater was run.
+
+The extracted v4.02 config.yaml identifies model 0x51040012, region 0, CXD90014 crypter, normal USB descriptor 054c:0a75 among the accepted IDs, and updater descriptor 054c:03e2. This is evidence for the official update protocol identity. It is not proof that arbitrary native payloads execute or that a recording task remains alive in updater mode.
+
+Automatic stock PMCA updater-shell selection cannot resolve the FS5 from this checkout. pmca/commands/usb.py:319-338 constructs model names from the bundled .hdr filenames. The fdat/CXD90014 directory contains many consumer-model headers but no PXW-FS5 header; fwtool/devices.yml has no FS5 entry. updaterShellCommand at :350-377 reports no compatible package if lookup fails. A caller-provided package can bypass lookup, which is a transport option rather than a compatibility proof.
+
+There is a plausible package-construction starting point. updatershell/pack.py:24-30 maps CXD90014 to libupdaterbody_gen3.so. Lines 52-74 build a cramfs containing /bodylib/libupdaterbody.so and an encrypted FDAT with the selected model/region, version 9.99, and an EMPTY normal firmware component. Lines 79-94 split the encrypted model header from the common payload. In principle a verified FS5 model definition could let this packer form a package. That does not demonstrate the FS5 loader's ABI, import symbols, callback layout, CPU/runtime assumptions, body-library acceptance, or actual execution. No FS5 package was built here. The local tools/Sony-PMCA-RE/updatershell/platform/build.mk is absent; the required OpenMemories-Platform submodule is declared in .gitmodules but its build tree is not populated in that checkout.
+
+The mechanism is active code loading. pmca/commands/usb.py:385-422 calls updater initialization, package guard check, version query, CMD_SWITCH_MODE, then the firmware transport's write routine and completion. The generic updater-shell design supplies an alternate body library instead of normal firmware data. It therefore uses the updater transport to execute code; it should not be described as simply opening a test connection. Conversely, sending this special empty-firmware shell package is not identical to installing a complete modified production firmware image. Those operations need separate claims and validation.
+
+Stock PMCA's helper is not a narrowly read-only diagnostic payload. updatershell/updaterbody.cpp:24-35 automatically mounts /dev/nflasha2 at /setting, runs the shell, and unmounts it. mount.c:5-7 omits MS_RDONLY, so that is a read/write mount even before a command is entered. usbshell.cpp:91-119 offers an interactive shell, PULL, PUSH with O_TRUNC, and RMEM. Lines 155-217 include persistent backup writes, synchronization, whole-backup writes and protection changes. A future probe intended only to verify access should use a minimal FS5-specific helper without these capabilities or read/write mounts, after its loader contract is established.
+
+Memory capability is limited in the reviewed interface. pmca/platform/backend/usb/__init__.py:87-89 exposes readMemory via RMEM; usbshell.cpp:115-119 and usbtransfer.cpp:243-262 implement memory reads. There is no dedicated WMEM/writeMemory command in the reviewed updater-shell implementation. A successfully executing shell might support a purpose-built RAM helper, but that is a second implementation step, not an already supplied FS5 peek/poke feature. The visible CLI's memory feature is bootrom dump (pmca/platform/__init__.py:32-33,100-105). The Senser backend likewise exposes memory read and file/settings writes; its terminal path changes terminal enable state (backend/senser.py:12-17).
+
+Updater-mode access also does not automatically solve live recording access. The code executes through a secondary updater environment. The identity, lifetime and accessibility of the normal im.elf/LiRo/Beaune recording pipeline in that environment are not established for FS5. To test actual encoder RAM changes, first establish an FS5-specific normal-runtime access route or a documented way to transfer from the diagnostic environment while retaining controlled changes. Changing an unrelated buffer while the camera is not recording would not validate this requirement.
+
+Recovery remains separate. The official v4.02 updater can serve an intact camera that still reaches its update protocol, subject to its model/version guards. Its presence on the PC does not establish recovery after corruption prevents USB/application startup. PMCA issue 752 and the A6000 SWD recovery example demonstrate that an accepted package or completed transfer can still leave a body needing a different recovery path. Neither supplies a proven FS5 recovery procedure. A temporary memory trial's recovery behavior also needs body-specific observation rather than assuming all Sony warm/power-switch paths clear memory.
+
+Concrete next static work: compare FS5 updater-body exports/imports and virtual-call ABI with the generic gen3 helper; establish the custom-body load/dispatch and empty-firmware behavior in original FS5 updater code; identify a minimal no-write diagnostic entry; then resolve normal-runtime memory access and the live encoder input contract. The firmware reviewer is independently inspecting the supplied official updater and extracted updater image for these contracts.

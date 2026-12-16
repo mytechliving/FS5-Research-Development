@@ -21,7 +21,8 @@
 
 ## Repository layout
 
-- `docs/` holds the pipeline map, test status, and public artifact policy.
+- `docs/` holds the pipeline map, historical and current research, test status, and public artifact policy.
+- `emulator/` holds QEMU and optional Beaune peer source, build scripts, provisioning, and tests.
 - `tools/media/` holds analysis tools for user-supplied MXF files.
 - `tools/fs5_uno_capture/` holds the receive-only Arduino sketch.
 - `scripts/` holds a public-tree check for the Git index.

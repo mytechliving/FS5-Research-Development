@@ -1,0 +1,167 @@
+CamCore/RDC investigation, 2026-12-05
+
+Outcome
+----------------------------------------
+The separate CamCore decomposition branch is now mapped to specific input,
+output and interrupt objects, and its original format methods execute in
+isolated ARM replay. This establishes CPU programming, not pixel decoding.
+No validated 4K10bit422 clip or camera RAM feature patch exists. No physical
+camera operation occurred. The QEMU hardware model/build was not changed.
+
+Inputs
+======
+AV-CAM base43541000, size12014616, SHA256
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+Retained stock standby RAM, 1GiB, SHA256
+6fad121cb2a979aceff2444df2ce135f67f4a8f0035ac55d29f0a2e0c25011db.
+Replay uses the pinned ARM IT-corrected Unicorn build via run-arm-replay.sh.
+Current QEMU SHA256 remains
+78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3.
+
+Native chain
+----------------------------------------
+Fresh bounded read-only Ghidra export438E4064..438E4172 recovers the stage
+beside Stage_Decomp4SA_ForDualRec. It acquires an RDC resource, copies input
+and output records and calls438E3B30. This is distinct from the SA selector2C
+path investigated in sa-decomp-loader-investigation-20261205.txt.
+
+438E3B30 ->43B3A38E ->43B1CC88 ->436FF018 selects class8.
+436FF018 ->43B1EDC2 ->43700C30 ->436FF3FC constructs
+Camera::CamCore::CompDecompController; its virtual base is object+8.
+43B1D188 binds context resources, then calls common initialization436FFF28.
+436FEA98 resolves the controller and calls43B1D53C ->43B1D21A;
+on success it invokes virtual method43B1D560 to start.
+
+Original singleton getter43700AFC reads manager43EE8E50, context43E74218.
+The two context instances are spaced718 bytes apart. Original constructors
+and initialization prefixes execute against private storage. They stop before
+436FFF28, so semaphore acquisition, full initialization and resource ownership
+have not been executed. Invalid instance2 returns8004 without changing output.
+
+Resource map (controller virtual-base offsets)
+----------------------------------------
+slot  context offset  class/engine               instance0    instance1
+48    6E0             CamPigInterruption01       43E748F8     43E75010
+4C    594             CamAif ->RdcR0             43E747AC     43E74EC4
+50    624             CamAif ->RdcW0             43E7483C     43E74F54
+54    654             CamAif ->RdcW1             43E7486C     43E74F84
+
+RdcR0 engine objects43E7474C/43E74E64, vtable440514B8.
+RdcW0 engine objects43E7476C/43E74E84, vtable440514E8.
+RdcW1 engine objects43E7478C/43E74EA4, vtable44051518.
+Engine+4 contains F3000000/F3100000. CamAif+28 points at the engine;
+original getter43B1D1EA returns this pointer. It is not a virtual call.
+43B1D7DC selects resources from4C/50/54 into active slots28/2C/30.
+
+The earlier identity report's field named driver described the +48 INTERRUPT
+resource. It must not be interpreted as the RDC pixel-processing engine.
+Resource inventory v1 also printed a fixed nine words after each vtable;
+some lists include neighboring metadata and omit the RDC tenth method.
+v2 uses bounded5/6/7/10-method lists. v1 and v2 engine vtable/first32bytes
+are identical; register replay retains its original v1 input pin. The v1
+script is preserved as Tools/probe_camcore_rdc_resources_v1.py.
+
+Native format replay
+----------------------------------------
+RdcR0 virtual+1C:437028DC, bounded fresh export ends43702A48.
+RdcW0 virtual+1C:43702B38, bounded fresh export ends43702CEA.
+RdcW1 virtual+1C:43702A68, retained decompiler export.
+Virtual+24 selectors:43B23260/43B23596/43B23444 respectively.
+Methods execute original code and original virtual tables against private
+copies of observed engine objects. Six-word parameter records are explicit
+fixtures: [format, mode, width, height, left, right]. No routine is stubbed.
+
+180 cases:2 instances x3 engines x5 formats(0,1,2,3,FF) x2 modes(0,1)
+x3 geometries(1920x1080,3840x2160,4096x2160). Each repeats with zero and A5
+MMIO backing, for360 complete invocations.1036 original instruction windows
+match the firmware. All returns are1; all parameter and engine bytes remain
+unchanged. No MMIO reads occur and paired instances produce identical writes
+after base normalization. Inert MMIO storage performs NO image computation.
+
+Observed dispatch registers relative to the engine MMIO base:
+engine    register  selector1  selector2  selector3  selector0/FF
+RdcR0     10008     2          1          0          0
+RdcW0     1000C     2          1          3          0
+RdcW1     10010     0          1          0          0
+
+Original methods return1 even on selectors that disable a block. That result
+does not establish supported formats or working hardware. Do not interpret
+format numbers as sample bit depths.
+
+Geometry fields, for the tested positive dimensions:
+RdcR0/selector1 +10210 = ((ceil(width/64)*16-1)<<16)|(height-1).
+RdcR0/selector2 +10118 = ((width/4-1)<<16)|(height-1).
+RdcW0/selector1 +10510 = ((width/4-1)<<16)|(height-1).
+RdcW0/selector3 +10610 = ((width*2-1)<<16)|(height-1).
+RdcW0/selector2 +10414 and RdcW1/selector2 +10714 =
+  ((width*height)>>(5+mode))-1.
+These are native register-programming formulas, not a compressed packet
+specification. The selected read/write blocks also receive fixed tables.
+
+Separate static width helper43B20680 returns2*width for selector0,
+ceil(width/2) for1, width for2 and an aligned three-quarter expression for3.
+This helper has not been included in the360-case replay. Storage extent or
+compression ratio alone cannot establish source precision or chroma format.
+
+Full guest observation
+----------------------------------------
+Tools/build_camcore_trace_plugin.py builds a read-only QEMU observer. Every
+hit verifies64 original text bytes; it reads registers/RAM without writes.
+Tools/trial_camcore_qemu.py boots a disposable sony-fs5 camera session with
+the existing sensor-preview model and observes boot plus8 seconds of standby.
+Only a guest shell heartbeat is requested. No Record, SA request, feature
+patch, Beaune codec peer or completion injection is used.
+
+Final v3: Analysis/yc-camcore-qemu-startup-20261205-v3/result.json.
+Session camera-session-20261205T175440Z-k6qncdft closes cleanly with QEMU0
+and camui0. The original ARM memset routine439F51F0 is called38037 times;
+first1000 calls are logged,6 translations,0 window/register validation errors.
+The14 selected CamCore/RDC/SA-stage entries have zero translations or hits.
+No absence claim extends beyond these selected entries and this interval.
+Their connection to an actual recording remains unresolved.
+Trace1187990 bytes, SHA256
+a1e580c88a85310cdf86cbdcfaf4aba6704cf97778faf1748d9b5f54b17e19b1.
+
+Earlier receipts are retained:
+v1 boot/cleanup succeeded but had no positive control; zero hits alone was
+not sufficient to validate observation coverage.
+v2 fails the new positive-control condition: the control routine is ARM,
+but the builder decoded its first word as Thumb. v3 explicitly handles ARM
+for that control while retaining Thumb for the verified RDC entry points.
+Neither issue required modifying firmware or the QEMU hardware model.
+
+Emulator implementation boundary
+----------------------------------------
+sony-fs5 derives from sony_a6000.c. The similarly named sony_a6400 board and
+CXD90045 DFE RdcW0 synthesis are separate code, not evidence of an FS5 RDC
+decoder. The active CamPig implementation handles frame/IRQ registers. The
+unclaimed RDC words fall under the generic F0000000..F8000000 register file.
+The FS5 sensor hook supplies RC luma/preview; no compressed-RDC transform was
+found in this reviewed path. yc-camcore-emulator-source-map-20261205.json pins
+the inspected source files. Mapping-priority behavior is not qtest-validated
+by that source inspection.
+
+Validation and reproduction
+----------------------------------------
+Analysis/yc-camcore-rdc-audit-20261205.json:22 checks PASS.
+The independent auditor checks original windows, complete case matrix,
+dispatch/geometry/mode formulas, unchanged objects, instance pairing, trace
+hashes, original positive-control bytes and full guest cleanup.
+Negative controls alter one geometry store or one original instruction in
+temporary receipt copies. Both are rejected; original evidence stays intact.
+
+From workspace root in WSL, choose NEW output names:
+bash Tools/run-arm-replay.sh Tools/probe_camcore_rdc_resources.py --ram 'Camera Ram Dumps/fs5-reconnected-stock-standby-20261204.bin' --output NEW-resources.json
+bash Tools/run-arm-replay.sh Tools/probe_camcore_rdc_registers.py --output NEW-registers.json
+bash Tools/run-arm-replay.sh Tools/build_camcore_trace_plugin.py --output NEW-observer
+bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --observer NEW-observer --output NEW-trial
+python3 Tools/audit_camcore_rdc.py --replay NEW-registers.json --trial NEW-trial --output NEW-audit.json
+
+Next work
+----------------------------------------
+Establish recording-path use before treating this branch as the decoder for
+the reused YC surface dumps. Preserve the distinction between CamCore RDC,
+CCNR output generation, SDF transport and Beaune picture consumption.
+The actual compressed pixel transforms and Beaune codec/input execution are
+still missing. Register configuration, buffer expansion, synthetic preview
+and byte-copy completion are not substitutes for native encoded output.

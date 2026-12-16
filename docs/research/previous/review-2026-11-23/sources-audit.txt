@@ -1,0 +1,186 @@
+FS5 sources and evidence audit
+Review date: 2026-11-23, America/New_York
+Scope: handoff, README, all six docs/*.md files, relevant format/specification
+claims in analysis/retool/FS5_V402_UHD_BEAUNE_TRACE.md, and their primary sources.
+No camera, updater, firmware-loading, or device-write operation was performed
+for this audit. Document commands are context, not independent authorization.
+
+ASSESSMENT
+
+The sources support a worthwhile research target, not a demonstrated internal
+UHD 10-bit recording implementation. The current evidence establishes stock
+8-bit UHD recording, real 10-bit Full HD recording, firmware routines that can
+serialize synthetic UHD 10-bit AVC headers, and a matching MXF metadata
+prototype. None of those alone establishes preserved 10-bit UHD source
+samples, a working hardware encode configuration, sustained UHD encoding,
+or an installable FS5 modification.
+
+The intended stock container/codec family is XAVC-L in MXF. XAVC S uses MP4.
+The user's wording "xavs" should not silently be treated as a request to port
+the newer cameras' XAVC S/HS pipelines. Sony's 2017 Family Guide, printed
+page 5, distinguishes these containers; INITIAL_FINDINGS and the handoff
+consistently investigate the FS5 MXF Long GOP route.
+https://pro.sony/s3/cms-static-content/uploadfile/47/1237494929047.pdf
+
+PRIMARY-SOURCE RESULTS
+
+1. Stock FS5 formats are confirmed. Sony's v4.02 release page explicitly
+   specifies 4K XAVC-Long 4:2:0 8-bit versus HD XAVC 4:2:2 10-bit. The Sony
+   workflow page specifies 3840x2160 at 23.98/25/29.97 fps and 60/100 Mb/s.
+   Thus the handoff's starting point is correct. HDR/HLG support does not
+   turn UHD recording into a 10-bit mode.
+   Local: docs/INITIAL_FINDINGS.md:12-27; handoff:20-26.
+   https://www.sony-asia.com/electronics/support/professional-camcorders-handheld-camcorders/pxw-fs5/software/mpengb00000075
+   https://pro.sony/ue_US/products/handheld-camcorders/broadcast-pxwfs5-pxwfsk-workflow
+
+2. External RAW is a separate supported path. Sony's CBKZ-FS5RIF document
+   specifies 12-bit 4096x2160 SDI RAW and external recording, including the
+   documented 4K cached and 2K continuous high-frame-rate modes. It also
+   describes simultaneous internal XAVC HD to SD. This does not establish
+   UHD precision through the internal YCbCr/Beaune encoder route.
+   Local: docs/ORIL_AND_HIDDEN_FEATURE_TRACE.md:3-18.
+   https://pro.sony/ue_US/pdf/products/software-licences-and-updates/cbkz-fs5rif
+   https://pro.sony/ue_US/insight/filmmaking-tips/broadcast-pxwfs5-raw-shooting-tips
+
+3. AVC format selection is necessary but insufficient. ITU-T H.264 Annex A
+   distinguishes High/profile_idc 100 (8-bit), High 10/110 (up to 10-bit,
+   4:2:0), and High 4:2:2/122 (up to 10-bit, including 4:2:2). Profiles 110
+   and 122 alone do not require 10-bit samples: the depth fields must also
+   specify 10 bits. The local probe checks those fields, which is appropriate.
+   A correct SPS does not test slice encoding or original signal precision.
+   Local: analysis/retool/FS5_V402_UHD_BEAUNE_TRACE.md:104-118,154-167.
+   Verified against H.264 (08/2024), Annex A.2.4-A.2.6, printed pages 291-293
+   (PDF pages 315-317), locally downloaded and parsed in this review.
+   https://www.itu.int/rec/T-REC-H.264-202408-S/en
+
+4. MXF compatibility is a distinct requirement. SMPTE ST 381-3:2013 Table 4
+   identifies the predictive High, High 10, and High 422 generic coding
+   labels used by the metadata prototype. Table 5 describes the AVC
+   subdescriptor. This supports the chosen generic label meanings, but
+   neither certifies an XAVC operating point nor validates complete essence,
+   indexes, GOP behavior, or player compatibility.
+   Local: analysis/retool/FS5_V402_UHD_BEAUNE_TRACE.md:169-211.
+   https://pub.smpte.org/doc/st381-3/20130729-pub/st0381-3-2013.pdf
+
+5. Sony later defined QFHD Long422 100/140/200 operating points using 10-bit
+   4:2:2. The April 2019 white paper describes PZW-4000 support and identifies
+   it as the first product for the newly introduced 200 operating point.
+   This is a useful comparison specification, not evidence of FS5 support.
+   The synthetic 10-bit 4:2:0 candidate is not one of that paper's listed
+   QFHD XAVC operating points. Describe it as an experimental AVC/MXF
+   configuration until applicable XAVC constraints are actually verified.
+   Local: analysis/retool/FS5_V402_UHD_BEAUNE_TRACE.md:282-287.
+   https://pro.sony/s3/2019/04/30161723/A-new-XAVC-operating-point-for-advanced-media-architectures-EN.pdf
+
+6. FS7 is not evidence that FS5 150/200 Mb/s Long GOP is a dormant setting.
+   Its official table lists QFHD Long GOP 100 Mb/s for 23.98/25/29.97p and
+   150 Mb/s for 50/59.94p. Its Intra QFHD rates are 240-600 Mb/s across the
+   supported timings; its brochure describes 10-bit 4:2:2 Intra recording.
+   The local comparison correctly separates Intra from Long GOP. The FS7
+   package's encrypted payload remains a separate unresolved code comparison.
+   Local: analysis/retool/FS5_V402_UHD_BEAUNE_TRACE.md:264-280;
+   docs/FS7_V431_INITIAL.md:3-10,26-44.
+   https://pro.sony/en_CA/pdf/pxw-fs7
+   https://pro.sony/s3/2019/04/29105532/PXW-FS7_Brochure_V3_Apr2019.pdf
+
+7. Sony's F5 option page and F55/F5 manual support the local distinction:
+   CBKZ-55FX enables F5 internal 4K/QFHD on its own platform. The manual's
+   specifications identify 4K/QFHD XAVC as High 4:2:2 Intra, while its
+   XAVC Long recording modes are HD. No FS5 portable firmware follows.
+   https://pro.sony/ue_US/products/software-licences-and-updates/cbkz-55fx
+   https://pro.sony/support/res/manuals/4588/560faddc12122579006e8d0a257e63e8/45883053M.pdf
+
+8. Sony's current Japanese FS5 page still lists v4.03 and describes an
+   operational-stability improvement. The local KRACK attribution is a
+   binary-derived inference, not an official release-note claim. Similar
+   normalized instruction shapes do not prove equal constant values or
+   complete semantic equivalence; VERSION_COMPARISON already states this.
+   Local: docs/VERSION_COMPARISON.md:39-53,68-79.
+   https://www.sony.jp/ls-camera/update/pxw-fs5.html
+
+CORRECTIONS AND EVIDENCE LIMITS
+
+A. Hardware terminology needs correction. INITIAL_FINDINGS.md:164-168 calls
+   Sirius/CXD90009 the FS5 imaging SoC, and REPOSITORY_REVIEW.md:30-32 uses
+   similarly ambiguous terminology for Sirius and Regulus. Their cited
+   OpenMemories source puts Sirius and Regulus in the DFE/front-end section,
+   between sensor and main SoC. CXD90014 is in the BIONZ SoC section, and
+   the codec table lists CXD90014 + Beaune as a 4K30 combination. Do not
+   infer a different main SoC simply from the DFE name. The map is original
+   community hardware research, not Sony confirmation of this camera's BOM.
+   https://github.com/ma1co/OpenMemories-Docs/blob/master/hardware.rst
+
+B. A primary source can contain copy errors. The FS5 workflow webpage has
+   a paragraph saying internal SxS cards; its later SD paragraph and the
+   RAW option PDF identify SD. Prefer the latter for FS5 recording media.
+   This does not invalidate the supported 4K format claims above.
+
+C. The exact ITU URL in the trace currently returns Document Not Found.
+   Its 202408-I identifier is now 202408-S. The 2024 edition is superseded
+   by H.264 (06/2026), as confirmed from ITU's current recommendation page.
+   The old edition remains useful for the stable AVC profile definitions
+   actually checked here. Retain edition dates in citations.
+   https://www.itu.int/rec/T-REC-H.264
+   https://www.itu.int/rec/T-REC-H.264-202408-S/en
+
+D. "UHD 10-bit XAVC-L recording tests" is a potentially misleading heading
+   when read without its first paragraph. The paragraph correctly says no
+   frames were encoded or written to SD. Report these as sequence-header
+   and descriptor tests. Likewise, HRD-signaled bitrates are not measured
+   encoder output rates. The handoff is appropriately cautious on both.
+   Local: analysis/retool/FS5_V402_UHD_BEAUNE_TRACE.md:126-150,164-167,207-210.
+
+E. The 11 historical HD clips are prior evidence, not new live captures.
+   Even verified HD 10-bit and UHD 8-bit separately do not prove UHD 10-bit:
+   different throughput limits, surface formats or hardware routes may apply.
+   Current live USB/media observations belong in the root audit, separate
+   from transferred notes and from the manually supplied firmware version.
+
+F. Real precision verification must go beyond metadata and counting decoded
+   low bits. Inference from codec behavior: scaling, dithering/noise, and
+   lossy transform/reconstruction can introduce lower-bit values downstream
+   of an 8-bit bottleneck. A controlled signal and traced pre-encoder sample
+   representation are required to demonstrate preserved extra precision.
+
+G. No hard impossibility follows from the documents. The open engineering
+   questions are the UHD producer surface, packing/stride/precision, ARM
+   command translation, Beaune input/hardware configuration, sustainable
+   encode rate, and a verified FS5 development/recovery interface. The
+   existing tests do not answer those questions.
+
+SOURCE COVERAGE AND FETCH LIMITS
+
+All six docs files were read, plus the handoff, README, and the relevant main
+trace. The 39 unique core URLs in inventory-summary.json were classified in
+source-checklist.json. Primary format/specification sources above were opened
+and checked. The separate reference-audit covers GitHub projects, recent
+developments, PMCA/fwtool, and A6000 sources.
+
+The full FS5 manual URLs exceeded the web reader's size limit. Direct local
+download attempts for the FS5 and FS7 manuals returned HTTP 403. They are not claimed as freshly
+read in full. The exact FS5 stock depth/chroma claim was independently verified
+on Sony's release and RAW-workflow pages; the FS7 rates were independently
+verified on its official specification PDF. The PMW-F5 manual URL opened
+successfully (German edition). Arm's architecture PDF also exceeded the web
+reader size limit; the architecture/xref implementation is covered by the
+firmware code audit rather than a new complete Arm-manual review.
+
+The historical Newsshooter review was opened only to check attribution of
+the HDMI statement. It reports a Sony conversation, not a current firmware
+measurement. This audit does not use it to claim tested HDMI bit depth.
+Apple ProRes and Atomos Shinobi sources were checked as peripheral context:
+the former supplies external codec specifications; the latter lists 1.33x
+monitor de-squeeze. Neither supplies an internal FS5 modification.
+
+Sony's FS5M2 downloads page currently says no user upgrades are available.
+Sony's XQD notice confirms FS7 v4.31-or-later support for named later XQD
+cards; the regional FS7 downloads URL timed out during this review.
+
+LOCAL SOURCE ARTIFACT
+
+source-evidence/h264-2024.pdf: 15,371,015 bytes; 854 PDF pages.
+SHA-256: 647d6bb2f7a62d221cd5e31da9a948e2dde32f9ac008a548f98348c838bd389d
+Downloaded from ITU's 202408-S PDF link, parsed with PyMuPDF. The first
+full-PDF pypdf extraction was stopped as unnecessarily slow; successful
+PyMuPDF extraction is source-evidence/h264-2024.txt. Relevant Annex A
+text is at extracted lines 38992-39171. No hardware test was run by this agent.

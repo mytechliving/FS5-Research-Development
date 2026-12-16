@@ -1,0 +1,117 @@
+Stock UHD CCNR submission and internal-channel destinations
+2026-12-05 client date. Emulator and local files only.
+
+Outcome
+Eight original436FA004 calls now replay completely against their synchronous
+QEMU inputs, device accesses and returned state. This is the first complete
+same-invocation CCNR-submit replay in this continuation. It replaces neither
+the missing CCNR pixel engine nor Beaune encoding. There is no validated
+native4K10-bit422 sample, working feature RAM patch or installer.
+
+Original AV-CAM SHA256:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+Pinned QEMU SHA256:
+c94ef30741ec0bb51f1ff53af0e76b68f34ec790f403b8fa1205cd3c10fcbf83
+Pinned isolated ARM Unicorn SHA256:
+bbbe274bd7163d37fbf30cc3d294f3070160c96c6ea4e2fe98e24b4201792212
+The QEMU hardware model and firmware instructions were not changed here.
+
+Native full-system evidence
+Three disposable guests use the existing scripted native menus to select
+XAVC2160/30p60. No Record, Beaune peer or camera connection is requested.
+All three guests and camera-UI processes close cleanly. The observed UI still
+has a black image and E:61:44; configuration success is not recording success.
+
+Analysis/uhd-ccnr-native-qemu-20261205:
+  148 producer/bind/submit/return calls;18-second observation interval.
+  Trace SHA90503d19c6c41640af2eb51e06b289b9fbda552223da517388512af889e9ccd9.
+  Final paused RAM1GiB SHA548a74d94a8193b8b2ba9cb51e2e6b33fb446bb2f68afd9b38777d0327799f21.
+  This RAM is preserved evidence; the successful submit replay does not use it.
+Analysis/uhd-ccnr-native-qemu-20261205-v2:
+  50 calls; added debug-state, format-address and writeback-pointer captures.
+  Trace SHA6fb917b23d5d450ce8f1f0339fed0ec716852ec749da6e31a8d214512e79b903.
+Analysis/uhd-ccnr-native-qemu-20261205-v3:
+  44 calls; added curve-state capture and broader instruction memory coverage.
+  Eight complete submit calls have synchronous snapshots and access journals.
+  Trace SHAcb14bd5e8197479629b2fd71515e2af9d7edb33223ef7e4c6aa48e2e2c24420c.
+  Observer audits verify original64-byte windows, menu actions, event ordering,
+  same CPU/stack return pairing and process cleanup.
+
+Observed binding and destinations
+Original436F9828 encodes primary request mode3 as
+  0x60000000 | ((selector &15)<<24).
+The observed primary selectors are4 and7 for CCNR lanes0 and1, producing
+64000000 and67000000 at F3850400 andF3950400. These are internal-channel
+addresses, not DDR physical addresses. Do not equate this selector domain
+with the separately encoded RC AIF control-field slot numbers.
+
+The four observed paired submissions alternate explicit output physical
+addresses9C000000 and9C7E9000. Both lanes share each pair's requested output
+address and handle. Native buffer state and MMIO output addresses are:
+  lane0:1C000000 or1C7E9000
+  lane1:1C000780 or1C7E9780
+The lane1 increment is0x780=1920 bytes. This is an address-offset observation,
+not proof of pixel packing, output ownership duration or frame completion.
+The secondary request names unit2D8; no allocator result is authored.
+
+Both banks program core register024=1984 and028=2160. Register024's unit
+is not independently calibrated. Additional formatter registers are:
+  bank+2028=1920, bank+202C=540
+  bank+3028=1920, bank+302C=2160
+Submit returns three status halfwords(3840,3840,540), followed by a retained
+zero halfword. Do not describe the third status halfword as full image height.
+Each call performs native bank+500 writes0 then1 through43B1BA48/436FBEC4.
+
+Complete original replay
+Tools/replay_ccnr_native_submit.py executes original436FA004, its helpers,
+format setup, register copy, native state updates, start writes and return.
+No function result is replaced and no instruction is patched. Inputs are
+captured globals, stack, format-address data, debug/curve pages and writeback
+pointers from this same call; no final-RAM or cross-run register fixture is
+used. Every executed instruction matches the original image.
+
+The third observer covers shared native memory helpers too. Earlier narrow
+coverage omitted174 MMIO stores per call through439F4B40/48/5C/8C, including
+the bank+1800..1AF0 table. The earlier incomplete journals are retained and
+are not claimed to reproduce the full method.
+
+Eight complete cases match897 device accesses each:
+  6192 total writes
+  504 reads equal the preceding native configuration write
+  480 initial reads use the actual synchronous QEMU value
+  7176 device accesses in total
+The initial reads inherit the existing QEMU register-device behavior; they
+are not physical-camera register measurements. None differs from a preceding
+write when one exists. There are1064 additionally journaled RAM reads.
+Every RAM value is already covered by synchronous input snapshots or native
+writes: zero extra first-read seed bytes are required in all eight cases.
+All12288 CCNR-global bytes and8 returned-status bytes match the corresponding
+return capture. Union of verified original instruction windows:3599.
+
+Passing replay:
+  uhd-ccnr-native-submit-replay-20261205-v3.json
+  SHA37115b952a2aaad015c07ee078de877f8a3bdcceb770dcbecc61ae85e44982c7
+Independent audit:
+  uhd-ccnr-native-submit-audit-20261205.json
+  Three altered-receipt controls rejected: device value, instruction bytes,
+  return value. This checks evidence consistency, not silicon semantics.
+The updated generic observer auditor also passes the previously verified
+UHD upstream source capture; regression receipt:
+  uhd-ccnr-observer-upstream-regression-20261205.json.
+
+Preserved failures and limitations
+The first replay stops at uncaptured debug byte43FE615A after63 MMIO accesses.
+All eight failures are saved. That Python process stayed busy after writing
+the receipt and was terminated; hook cleanup was made explicit before retry.
+The second replay stops at uncaptured curve byte4401C671 after115 accesses.
+The third capture/replay resolves both missing inputs. An initial independent
+audit included a total record in a hit search; its event-kind filter was fixed.
+These were observer/replay coverage issues, not new camera-failure evidence.
+
+Next executable boundary
+Use the now-complete paired CCNR register transactions to define its hardware
+job and formatter contract. The current fallback bank only stores registers.
+RC-to-CCNR internal-channel delivery, movie-YC pixel transformation/packing,
+CCNR output generation and a genuine Beaune encoder handoff remain missing.
+An identity copy or host-encoded substitute must stay labeled as a model
+experiment; it cannot establish the requested camera RAM patch or native clip.

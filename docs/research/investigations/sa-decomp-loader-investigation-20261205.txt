@@ -1,0 +1,158 @@
+SA DECOMP loader investigation - 2026-12-05
+
+Status: native acquisition prefix and full-QEMU loader controls verified.
+This is emulator/offline research. No physical camera was accessed.
+No validated 4K 10-bit clip or camera feature patch results from this work.
+
+Native acquisition, retained-state CPU replay
+-------------------------------------------
+Tools/probe_sa_decomp_load_request.py executes the original 43BBF0D0 request
+builder and 43BAFF40 acquisition handler, stopping before external sender
+43BAF80A. The native path selects core 2 for selector 2C and builds a 24-byte
+request to 00BD017A:
+010000000100000010270000000000002c02000000000000
+
+The controlled report Analysis/sa-decomp-load-prefix-controls-20261205.json
+passes 520 original instruction-window checks. No original instruction or
+return value is replaced. A private owner ID B6 and request storage are
+fixtures. Retained RAM is copied on write; this is not a full live-OS replay.
+It does not execute the external program loader or an SA instruction.
+
+Original capability code 43BB09B2 returns mask4/error0 for selector2C, and
+mask0/error1 for selectorFF. Original 439C51CC finds no loaded selector2C on
+any of the four cores. Invalid core4 and selectorFF also return0. As a positive
+control, selector2/core0 returns physical8A800000; all155780 bytes match the
+supplied sa_dfdet.bin, SHA256
+06894a4bd98f1c1088cfb095092879becd8a20f9af9dffe72ef460d6f4778896.
+This program is DFDET; it must not be described as JPEG.
+
+The RAM input is Camera Ram Dumps/fs5-reconnected-stock-standby-20261204.bin,
+a complete 1GiB capture with independently verified SHA256
+6fad121cb2a979aceff2444df2ce135f67f4a8f0035ac55d29f0a2e0c25011db.
+
+Filename configuration and consumer
+-----------------------------------
+Backup.bin checksum verification passes. Property BD0002 has150 eight-byte
+records; BD0000 holds150 fixed32-byte names; BD0001 holds64-byte directories.
+Record104 is [0068,0093,002C,0001], mapping SA client93/selector2C to
+sa_ebc_dec.bin. Record40 instead maps selector4 to sa_camdsp_bayer.bin.
+The earlier Bayer filename candidate is therefore not the selector2C program.
+Do not assign a meaning to the EBC acronym from its filename alone.
+
+Analysis/sa-backup-module-inventory-20261205.json finds79 client93 records:
+47 have files in the inspected local extracted main/system firmware trees;
+32 do not. sa_ebc_dec.bin is among the absent files. The catalog includes
+unshipped entries; inclusion is not evidence of an implemented FS5 feature.
+
+The actual consumer is the supplied libOnDemandLoader.so (37984 bytes), SHA256
+0d26fbff3ffb760e2db53a85a3c90ccdbd835de5ab24b8fec4bdfeea4515f850.
+Named ELF functions and original instructions establish:
+- 76E0 Odl_FileInfo::checkOdlFileInfo scans all150 records, comparing the
+  client's namespace with record+2 and the one-byte program ID with record+4.
+  A selected record is copied as8 bytes into FileInfo.
+- 778C getFilePath uses record byte5 as a64-byte directory index.
+- 779E getFileName uses the u16 file ID as a32-byte filename index.
+- 6F0C checkPrgFileSize assembles the path and calls open at70C8, then obtains
+  its size. Open failure records FB33 and returns load error FB00 with size0.
+- 617C SndLoadDone constructs a28-byte reply, with error at+12 and FFFF handle
+  on failure; 61FC calls SndMsg. The reply is asynchronous.
+- AV-CAM helper439BFB18 supplies actual source ID00930101. Diagnostic requests
+  must keep namespace93 for this catalog lookup; an unrelated source namespace
+  would test a different condition.
+
+Offsets in this section are relative to the ELF load bias. Ghidra selected
+exports use image base10000, hence e.g. 000176e0.c denotes ELF offset76E0.
+The first export attempt incorrectly used unrebased addresses and failed;
+exports-v2 contains the successful17-function export. All retained logs remain.
+Analysis/sa-ondemand-loader-static-calls-20261205.json contains symbol/PLT checks.
+
+Relation to the recording goal
+-----------------------------
+This closes a filename/mapping uncertainty in the Stage_Decomp lead. Neither
+the stage's relationship to recorded YC bytes nor its use by the FS5 recording
+path is established. A missing, possibly inherited SA module must not be
+replaced by an invented decoder in QEMU. The real CCNR/SDF/Beaune image path,
+compressed source interpretation, and native encoding remain unresolved.
+The separate CamCore method named Stage_Decomp4SA_ForDualRec at 0x438E3D70
+must not be conflated with the SA client/selector lookup documented here.
+Fresh CamCore review maps the adjacent 0x438E4064 branch through RDC resource
+acquisition and 0x438E3B30. See Analysis/yc-camcore-rdc-investigation-20261205.txt.
+
+Full-QEMU test machinery
+-----------------------
+Tools/fs5_odl_trace_plugin.c is a read-only observer. Page-offset and instruction
+matches are only candidates; every logged hit verifies a64-byte original text
+window in the current process address space. No guest write or register change
+is issued. Tools/build_odl_trace_plugin.py pins library, QEMU and observer.
+Tools/trial_odl_qemu.py launches a disposable stock guest, original sndcmd and
+rcvcmd clients, and compares missing selector2C with invalid selectorFF. Its
+request body matches native acquisition; diagnostic source00933E00 has reply
+queue3E00. The harness reads the kernel queue through its page tables, verifies
+the original lookup instructions and requires one receiver before sending.
+It does not exercise the actual SA driver's pending acquisition.
+
+Closed trial Analysis/sa-odl-qemu-20261205-v4/result.json PASSES.
+The independent Tools/audit_odl_qemu.py audit passes37 checks:
+Analysis/sa-odl-qemu-audit-20261205-v4.json.
+The native loader selects record104, constructs /usr/sabin/sa_ebc_dec.bin,
+calls open, obtains -1/errno2 (ENOENT), and emits the28-byte reply:
+01800000010000001027000000fb00002c02ffff0000000000000000
+Original rcvcmd receives exactly those28 bytes. SelectorFF has no selected
+record and no open call; its corresponding error reply is also received.
+Both senders and receivers exit0. Each case starts and ends with no receiver
+callback and no outstanding message in the diagnostic queue. The whole guest
+is closed cleanly; no SA program, image algorithm or recording executes.
+QEMU remains SHA256
+78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3.
+Trace (18034 bytes) SHA256
+08d4d5ee8c5e58d464b90ff85081653c53026981f59270eea5c2c48cb2e5ff62.
+
+Earlier diagnostic failures are retained, not reclassified as successes:
+- v1 received the correct error reply but the receiver exited255. Its observer
+  also missed branch sites because it used the exposed PC register to identify
+  the instruction. The observer now uses the actual translated instruction
+  address, still requiring a matching original64-byte text window.
+- v2 captured both correct native loader outcomes. Original libtestcmd traces
+  show formatter return28, wake allocation/send/receive0, but unregister
+  FFFFFC00 and final returnFFFFFC00. This was not a receive timeout. The file
+  named sa-odl-rcvcmd-receive-loop contains a one-wait receiver function; its
+  name must not be read as evidence of repeated receives.
+- v3 halted during receiver registration/queue observation before a request.
+  Its receipt lacks a traceback, so the exact failed assertion is not retained.
+  The subsequent reader supports section/supersection and small/large-page
+  entries with explicit bounds, and errors now retain tracebacks.
+- v4 registers/unregisters low queue ID3E00 while retaining the full client93
+  source tag933E00 in the outgoing request. The native unregister now returns0.
+  No firmware edit, forced return, or suppressed error was used.
+Original kernel lookup controls further narrow the cleanup fault:25 verified
+instruction windows and four fixtures show that input0 uses the direct table,
+but full tag930000 incorrectly takes the radix path for that same low queue0.
+Inputs3E00 and933E00 both find the same radix queue. The kernel userspace
+registration wrapper truncates the ID before linking; its unregister wrapper
+calls the internal lookup without that truncation. This explains why the
+initial low-queue0 receiver printed a valid reply then failed to unregister.
+It is not a general claim that every full source tag fails unregistration.
+See sa-odl-queue-id-lookup-controls-20261205.json and the corresponding original
+kernel instruction export. The audit also rejects both deliberately corrupted
+temporary receipts (changed reply, retained callback); original evidence is
+unchanged. See sa-odl-audit-negative-controls-20261205.json.
+The supplied other-repository E1909 UIPC work helped distinguish message tags
+from queue IDs; its ILCE-6400 code and replay are not FS5 runtime evidence.
+
+Next branch identified
+----------------------
+The SA stage438E3D70 has an original diagnostic string naming
+Stage_Decomp4SA_ForDualRec. Do not label it a still-only stage from assumptions.
+Adjacent438E4064 instead gets resource437E10C8 and calls43B3E438, with an
+original "retry acquiring rdc resource" failure string. Its reviewed function
+bounds are438E4064..438E4172 exclusive. Fresh read-only Ghidra output is
+Analysis/yc-camcore-decomp-stage-20261205/438e4064.c.
+
+That stage builds input/output records and calls438E3B30. This helper acquires
+CamCore object class8, invokes436FEA98, then releases it. Further static calls
+are436FEA98 ->43B1D53C ->43B1D21A (parameter/format setup), followed by virtual
+driver slot+4. The actual concrete driver and its pixel computation are open.
+Analysis/yc-camcore-decomp-{base,submit,request,parameter-copy}-20261205.json
+retain selected prior exports; inferred types and virtual calls require
+original-instruction verification and runtime replay before use in QEMU.
+No claim is made that this branch decodes the retained recording-source bytes.

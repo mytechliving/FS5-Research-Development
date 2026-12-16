@@ -1,0 +1,779 @@
+--- a/hw/arm/sony_a6000.c
++++ b/hw/arm/sony_a6000.c
+@@ -173,6 +173,24 @@
+ 
+ struct A6KMachineState {
+     MachineState parent;
++    bool fs5_profile;              /* explicit FS5 direct-boot profile */
++    bool fs5_beaune_enabled;
++    char *fs5_beaune_boot_dir;
++    struct Fs5BeauneState *fs5_beaune;
++    struct PCIDevice *fs5_pcie_bridge;
++    qemu_irq fs5_pcie_irq[4];
++    bool fs5_nand_bootstrap;        /* explicit synthetic NAND boot table */
++    bool fs5_nand_persist;          /* existing writable session NAND */
++    bool fs5_virtual_imager;       /* opt-in simulated receiver calibration */
++    bool fs5_spica_control;        /* opt-in command-only completion model */
++    char *fs5_sensor_input;
++    struct Fs5SensorPipeline *fs5_sensor;
++    MemoryRegion fs5_calibration_mmio;
++    uint32_t fs5_calibration_control, fs5_calibration_status;
++    struct Fs5SircsState *fs5_sircs;
++    uint8_t fs5_ladder_pressed;
++    MemoryRegion fs5_pcie_local_mr, fs5_pcie_remap_mr, fs5_pcie_config_mr;
++    uint32_t fs5_pcie_local[0x2000 / 4], fs5_pcie_remap[0x1000 / 4];
+     ARMCPU *cpu[4];
+     hwaddr entry;
+     bool debug_console;             /* alias for console=ttyAM1 */
+@@ -280,7 +290,8 @@
+ #define ATAG_INITRD2 0x54420005
+ #define ATAG_CMDLINE 0x54410009
+ 
+-static void a6k_write_atags(const char *cmdline, uint32_t initrd_size)
++static void a6k_write_atags(A6KMachineState *s, const char *cmdline,
++                            uint32_t initrd_size)
+ {
+     uint32_t buf[1024];
+     int n = 0;
+@@ -290,9 +301,12 @@
+ 
+     /* the cmdline's mem= banks (the kernel ignores ATAGs anyway) */
+     buf[n++] = 4; buf[n++] = ATAG_MEM;
+-    buf[n++] = 256 * MiB; buf[n++] = 0x80000000;
+-    buf[n++] = 4; buf[n++] = ATAG_MEM;
+-    buf[n++] = 576 * MiB; buf[n++] = 0x9C000000;
++    buf[n++] = s->fs5_profile ? 1024 * MiB : 256 * MiB;
++    buf[n++] = 0x80000000;
++    if (!s->fs5_profile) {
++        buf[n++] = 4; buf[n++] = ATAG_MEM;
++        buf[n++] = 576 * MiB; buf[n++] = 0x9C000000;
++    }
+ 
+     if (initrd_size) {
+         buf[n++] = 4; buf[n++] = ATAG_INITRD2;
+@@ -369,7 +383,7 @@
+     0x01010101, 0x01010101, 0x00000000, 0x01010000,
+ };
+ 
+-static void a6k_write_stub(void)
++static void a6k_write_stub(A6KMachineState *s)
+ {
+     /*
+      * What the Sony bootloader does before entering the kernel:
+@@ -425,13 +439,27 @@
+         (uint32_t)A6K_KERNEL_ADDR,
+     };
+     for (int i = 0; i < 56; i++) {
+-        uint32_t w = a6k_gicd_itargetsr[i];
++        /* FS5 clockevent table at kernel VA 0x403492c0: CPU0..3 use
++         * channels 0,2,3,4, hence IRQs 153,155,156,157. Other sources
++         * stay on CPU0 pending FS5-specific peripheral evidence. */
++        uint32_t w = s->fs5_profile ? 0x01010101 : a6k_gicd_itargetsr[i];
++        if (s->fs5_profile && i == (152 - 32) / 4) {
++            w = 0x02010101; /* IRQ155 -> CPU1; IRQ153 remains CPU0 */
++        }
++        if (s->fs5_profile && i == (156 - 32) / 4) {
++            w = 0x01010804; /* IRQ156 -> CPU2, IRQ157 -> CPU3 */
++        }
+         for (int b = 0; b < 4; b++) {
+             if (!((w >> (8 * b)) & 0xff)) {
+                 w |= 1u << (8 * b);
+             }
+         }
+         stub[A6K_STUB_TABLE + i] = w;
++    }
++    if (s->fs5_profile) {
++        /* Keep SPIs level-triggered until FS5 drivers configure them. */
++        stub[14] = 0xe3a05000; /* mov r5, #0 (ICFGR9) */
++        stub[23] = stub[24] = stub[25] = 0;
+     }
+     for (size_t i = 0; i < ARRAY_SIZE(stub); i++) {
+         stub[i] = cpu_to_le32(stub[i]);
+@@ -2132,10 +2160,20 @@
+     }
+ }
+ 
++static void fs5_boot_reset(void *opaque);
++static void fs5_nand_boot_data(A6KMachineState *s);
++static void fs5_input_init(A6KMachineState *s, qemu_irq irq);
++static void fs5_front_init(A6KMachineState *s, DeviceState *sio);
++static void fs5_sensor_attach(struct Fs5SensorPipeline *sensor,
++                              DeviceState *aif, uint64_t base);
++static void fs5_sensor_connect_panel(struct Fs5SensorPipeline *sensor,
++                                     DeviceState *vph);
++
+ static void a6k_init_done(Notifier *n, void *data)
+ {
+     A6KMachineState *s = container_of(n, A6KMachineState, init_done);
+-    qemu_register_reset(a6k_boot_reset, s);   /* before rom_reset */
++    qemu_register_reset(s->fs5_profile ? fs5_boot_reset : a6k_boot_reset,
++                        s);   /* before rom_reset */
+ }
+ 
+ /* ---- machine ---- */
+@@ -2252,7 +2286,7 @@
+                                 &error_abort);
+         /* cxd90014_cpu_resume runs two instructions after its MMU enable
+          * from an XN identity section (docs/reference/RE_WARM_RESUME.md 3.3) */
+-        object_property_set_bool(o, "sctlr-fetch-delay", true,
++        object_property_set_bool(o, "sctlr-fetch-delay", !s->fs5_profile,
+                                  &error_abort);
+         /* The kernel enters in SVC mode from a non-secure-agnostic
+          * bootloader; keep EL3 so secure CP15 accesses behave. */
+@@ -2269,7 +2303,7 @@
+     memory_region_init_ram(&s->arm7_sram, NULL, "a6k.arm7-sram", 16 * KiB,
+                            &error_fatal);
+     memory_region_add_subregion(sysmem, 0x00000000, &s->arm7_sram);
+-    {
++    if (!s->fs5_profile) {
+         static const uint32_t nand_devinfo[13] = {
+             0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00000800,
+             0x0000002e, 0x00000005, 0x0000c350, 0, 0, 0, 0, 0x00000004,
+@@ -2311,6 +2345,10 @@
+         rom_add_blob_fixed("a6k.nand-initparam", ip, sizeof(ip), 0xC0001500);
+     }
+ 
++    if (s->fs5_profile) {
++        fs5_nand_boot_data(s);
++    }
++
+     /* Cortex-A5 MPCore private peripherals: same map as A9 MPCore. */
+     mp = qdev_new(TYPE_A9MPCORE_PRIV);
+     qdev_prop_set_uint32(mp, "num-cpu", ncpu);
+@@ -2326,6 +2364,11 @@
+     }
+     for (int i = 0; i < A6K_NUM_IRQ - 32; i++) {
+         pic[i] = qdev_get_gpio_in(mp, i);
++    }
++    if (s->fs5_profile) {
++        for (int i = 0; i < 4; i++) {
++            s->fs5_pcie_irq[i] = pic[GIC_ID(240 + i)];
++        }
+     }
+ 
+     sysbus_create_varargs("l2x0", A6K_L2C_BASE, NULL);
+@@ -2430,9 +2474,14 @@
+      *                    FINDER/MONITOR on Auto, moved the picture to the
+      *                    EVF after a mode change: the LCD went black.
+      */
+-    qdev_prop_set_string(dev, "reset-high",
++    if (s->fs5_profile) {
++        /* The FS5 body START/STOP switch pulls GPIO0.10 low on press. */
++        qdev_prop_set_string(dev, "reset-high", "0.10");
++    } else {
++        qdev_prop_set_string(dev, "reset-high",
+                          s->lens_ekit ? "5.2,10.10,0.1,0.11,0.13,1.5,1.6"
+                                       : "5.2,10.10,0.1,0.11,0.13,1.5,1.6,0.9");
++    }
+     /* pin IRQ pulse width as in the a5000 model */
+     qdev_prop_set_uint32(dev, "pulse-us", 1000);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+@@ -2476,15 +2521,17 @@
+                      s->poff);
+         exit(1);
+     }
+-    /* camera off = suspended VM; power-on through the wakeup path */
+-    qemu_register_wakeup_support();
+-    s->wakeup.notify = a6k_power_wakeup;
+-    qemu_register_wakeup_notifier(&s->wakeup);
+-    s->suspend.notify = a6k_power_suspended;
+-    qemu_register_suspend_notifier(&s->suspend);
+-    s->poff_t = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_poff_cycle, s);
+-    qdev_connect_gpio_out_named(dev, "out", 0 * 32 + A6K_POFF_PIN,
+-                                qemu_allocate_irq(a6k_poff_line, s, 0));
++    if (!s->fs5_profile) {
++        /* camera off = suspended VM; power-on through the wakeup path */
++        qemu_register_wakeup_support();
++        s->wakeup.notify = a6k_power_wakeup;
++        qemu_register_wakeup_notifier(&s->wakeup);
++        s->suspend.notify = a6k_power_suspended;
++        qemu_register_suspend_notifier(&s->suspend);
++        s->poff_t = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_poff_cycle, s);
++        qdev_connect_gpio_out_named(dev, "out", 0 * 32 + A6K_POFF_PIN,
++                                    qemu_allocate_irq(a6k_poff_line, s, 0));
++    }
+ 
+     /* ADC units 0/1 (resistor-ladder keys, zoom lever), GIC 215/216 */
+     for (int u = 0; u < 2; u++) {
+@@ -2492,7 +2539,9 @@
+                                          0xF2406000 + u * 0x1000,
+                                          pic[GIC_ID(215 + u)]);
+     }
+-    a6k_apply_mode_dial(s);
++    if (!s->fs5_profile) {
++        a6k_apply_mode_dial(s);
++    }
+ 
+     /*
+      * AudioIp system-sound player (hw/audio/cxd90014_audio.c).  The
+@@ -2515,8 +2564,12 @@
+     sysbus_mmio_map_overlap(SYS_BUS_DEVICE(s->jog), 0, 0xF2404000, 0);
+ 
+     /* camera buttons from the host keyboard (after GPIO and ADC exist) */
+-    qemu_input_handler_activate(
+-        qemu_input_handler_register(NULL, &a6k_key_handler));
++    if (s->fs5_profile) {
++        fs5_input_init(s, pic[GIC_ID(198)]);
++    } else {
++        qemu_input_handler_activate(
++            qemu_input_handler_register(NULL, &a6k_key_handler));
++    }
+ 
+     /* SIO ch0..4, GIC 201..205; sub-micro link on ch0 (frames) / ch3 */
+     dev = qdev_new("cxd90014-sio");
+@@ -2544,6 +2597,9 @@
+         cxd90014_sio_attach(dev, 0, a6k_submicro_xfer, s);
+         cxd90014_sio_attach(dev, 3, a6k_submicro_xfer, s);
+     }
++    if (s->fs5_profile) {
++        fs5_front_init(s, dev);
++    }
+     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0xF2405000);
+     for (int c = 0; c < 5; c++) {
+         sysbus_connect_irq(SYS_BUS_DEVICE(dev), c, pic[GIC_ID(201 + c)]);
+@@ -2551,7 +2607,7 @@
+ 
+     /* NFC dynamic tag: SIO2, SW P7.10, SEL P7.14, RFDET P0.8, data-ready
+      * IRQ GIC 125 (docs/reference/RE_NFC.md section 4); nfc=ID = virtual phone */
+-    {
++    if (!s->fs5_profile) {
+         Chardev *nfc_chr = NULL;
+         if (s->nfc) {
+             nfc_chr = qemu_chr_find(s->nfc);
+@@ -2578,6 +2635,9 @@
+     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 2, pic[GIC_ID(102)]);
+ 
+     /* timing-event selector 0xF3C30000, IRQ 83 (8 ch) / 84 (10 src) */
+     DeviceState *vph = dev;
++    if (s->fs5_sensor) {
++        fs5_sensor_connect_panel(s->fs5_sensor, vph);
++    }
+     dev = qdev_new("cxd90014-evsel");
+     /* engine frame event (source 29) is driven by the SYSV V clock */
+@@ -2603,6 +2603,10 @@
+         /* ZMA still/JPEG codec units (GIC 81 / 82), hw/misc/cxd90014_zma.c */
+-        for (int u = 0; s->still_capture && u < 2; u++) {
++        /* FS5 Spica uses these same command/status registers and IRQs.
++         * Reuse only the explicit timer-based control hypothesis; this
++         * does not implement Spica pixels or establish frame completion. */
++        for (int u = 0; (s->still_capture ||
++             (s->fs5_profile && s->fs5_spica_control)) && u < 2; u++) {
+             DeviceState *zma = qdev_new("cxd90014-zma");
+             qdev_prop_set_uint32(zma, "index", u);
+             sysbus_realize_and_unref(SYS_BUS_DEVICE(zma), &error_fatal);
+             sysbus_mmio_map_overlap(SYS_BUS_DEVICE(zma), 0,
+@@ -2698,6 +2698,9 @@
+             }
+             sysbus_realize_and_unref(SYS_BUS_DEVICE(aif[i]), &error_fatal);
+             sysbus_mmio_map(SYS_BUS_DEVICE(aif[i]), 0, aifg[i].base);
++            if (s->fs5_sensor) {
++                fs5_sensor_attach(s->fs5_sensor, aif[i], aifg[i].base);
++            }
+             if (aifg[i].irq1) {
+                 sysbus_connect_irq(SYS_BUS_DEVICE(aif[i]), 1,
+                                    pic[GIC_ID(aifg[i].irq1)]);
+@@ -2748,8 +2748,13 @@
+             qdev_prop_set_uint64(dev, "base", pig[i].base);
+             /* Sgc1 SG + Iif, docs/reference/RE_CAPTURE_COMPLETION.md §5 */
+             qdev_prop_set_bit(dev, "input-unit", pig[i].irq == 35);
++            bool second_iif = s->fs5_profile && pig[i].irq == 35;
++            qdev_prop_set_bit(dev, "second-iif", second_iif);
+             sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+             sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, pig[i].base);
++            if (second_iif) {
++                sysbus_mmio_map(SYS_BUS_DEVICE(dev), 1, 0xF3121410);
++            }
+             sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0,
+                                pic[GIC_ID(pig[i].irq)]);
+             qdev_connect_gpio_out(dev, 0, i < 2 ?
+@@ -2942,6 +2998,7 @@
+ 
+     /* NAND subsystem: controller regs (GIC 172) + ARM7 sub-CPU I/O (170) */
+     dev = qdev_new("cxd90014-nand");
++    qdev_prop_set_bit(dev, "fs5-profile", s->fs5_profile);
+     if (s->nand_file) {
+         qdev_prop_set_string(dev, "file", s->nand_file);
+         qdev_prop_set_bit(dev, "snapshot", s->nand_snapshot);
+@@ -2963,15 +3020,22 @@
+             error_report("sony-a6000: bad provision image %s", s->provision);
+             exit(1);
+         }
+-        /* layout: +0 "A6KP" magic, +4 image length, +0x1000 image */
++        if (s->fs5_profile && prov_len != 483 * MiB) {
++            error_report("sony-fs5: provision image must be exactly 483 MiB");
++            exit(1);
++        }
++        /* FS5 exposes raw logical bytes directly; A6000 keeps its header. */
++        size_t prefix = s->fs5_profile ? 0 : 0x1000;
+         memory_region_init_rom(&s->prov_rom, NULL, "a6k.provision",
+-                               ROUND_UP(prov_len, 4096) + 0x1000,
++                               ROUND_UP(prov_len, 4096) + prefix,
+                                &error_fatal);
+         memory_region_add_subregion(sysmem, 0x40000000, &s->prov_rom);
+         uint8_t *rp = memory_region_get_ram_ptr(&s->prov_rom);
+-        memcpy(rp, "A6KP", 4);
+-        stl_le_p(rp + 4, prov_len);
+-        if (load_image_size(s->provision, rp + 0x1000,
++        if (!s->fs5_profile) {
++            memcpy(rp, "A6KP", 4);
++            stl_le_p(rp + 4, prov_len);
++        }
++        if (load_image_size(s->provision, rp + prefix,
+                             prov_len) != prov_len) {
+             error_report("sony-a6000: cannot read %s", s->provision);
+             exit(1);
+@@ -3007,7 +3071,7 @@
+      * status]; rtc-lost=on keeps 1 (backup battery lost).  The preloaded
+      * ROM blob is patched, so every reset presents the same value.
+      */
+-    {
++    if (!s->fs5_profile) {
+         uint32_t *w = rom_ptr(A6K_HANDOFF_RTC_LOST, 4);
+         if (w) {
+             *w = cpu_to_le32(s->rtc_lost ? 1 : 0);
+@@ -3065,14 +3129,17 @@
+         cmd = dbg;
+     }
+     if (prov_len) {
+-        s->cmdline = g_strdup_printf("%s a6k.provlen=0x%" PRIx64, cmd, prov_len);
++        s->cmdline = s->fs5_profile
++            ? g_strdup_printf("%s fs5.provision=logical fs5.provlen=0x%"
++                              PRIx64, cmd, prov_len)
++            : g_strdup_printf("%s a6k.provlen=0x%" PRIx64, cmd, prov_len);
+     } else {
+         s->cmdline = g_strdup(cmd);
+     }
+-    a6k_write_atags(s->cmdline, s->initrd_len);
++    a6k_write_atags(s, s->cmdline, s->initrd_len);
+     s->init_done.notify = a6k_init_done;
+     qemu_add_machine_init_done_notifier(&s->init_done);
+-    a6k_write_stub();
++    a6k_write_stub(s);
+     a6k_write_smp_stub();
+ }
+ 
+@@ -3116,6 +3183,10 @@
+     A6KMachineState *s = A6K_MACHINE(o);
+     int n = atoi(v);
+ 
++    if (s->fs5_profile) {
++        error_setg(errp, "sony-fs5: A6000 mode-dial mapping is unavailable");
++        return;
++    }
+     if (a6k_mode_dial_index(n) < 0) {
+         error_setg(errp, "mode-dial: position 1..8, 10 or 11");
+         return;
+@@ -3547,3 +3618,6 @@
+     type_register_static(&a6k_info);
+ }
+ type_init(a6k_register)
++
++/* Separate model identity and direct-boot policy; shared CXD90014 devices. */
++#include "sony_fs5_profile.inc"
+--- a/hw/block/cxd90014_nand.c
++++ b/hw/block/cxd90014_nand.c
+@@ -36,6 +36,7 @@
+ #include "hw/core/sysbus.h"
+ #include "hw/core/irq.h"
+ #include "hw/core/qdev-properties.h"
++#include "hw/block/cxd90014_fs5_params.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
+@@ -80,8 +81,10 @@
+     qemu_irq nand_irq, arm7_irq;
+     char *file;
+     bool snapshot;           /* never write the backing file */
++    bool fs5_profile;        /* verified FS5 controller startup values */
+     uint8_t *mem;            /* mmap of the backing file */
+-    uint8_t scratch[0x20000];
++    /* A raw 128 KiB LZ77 extent includes framing and may span 257 sectors. */
++    uint8_t scratch[0x20200];
+ };
+ 
+ /* ---------------- backing store ---------------- */
+@@ -326,6 +329,7 @@
+     uint32_t dlen = g32(arg + 20);
+     hwaddr detail = g32(SRAM_DETAIL);
+     size_t clen = 0;
++    size_t scratch_limit = s->fs5_profile ? sizeof(s->scratch) : 0x20000;
+     uint32_t res = AR_OK;
+ 
+     trace_cxd_nand_op("ldec", nitems, off, dlen);
+@@ -342,7 +346,7 @@
+         uint64_t sec = (uint64_t)page * (PSZ / 512) + soff;
+         for (uint32_t k = 0; k < nsec; k++, sec++) {
+             uint32_t pp = sec / (PSZ / 512);
+-            if (blk >= NBLK || pp >= PPB || clen + 512 > sizeof(s->scratch)) {
++            if (blk >= NBLK || pp >= PPB || clen + 512 > scratch_limit) {
+                 res = AR_PARAM;
+                 break;
+             }
+@@ -673,17 +677,19 @@
+ static void nand_reset(DeviceState *dev)
+ {
+     CXDNandState *s = CXD_NAND(dev);
++    const uint32_t *param = s->fs5_profile
++                           ? fs5_nand_init_regs : init_reg_param;
+     memset(s->reg, 0, sizeof(s->reg));
+     memset(s->clkrst, 0, sizeof(s->clkrst));
+     for (int p = 0; p <= 52; p += 4) {
+-        s->reg[(0x10 + 4 * p) / 4] = init_reg_param[p / 4];
++        s->reg[(0x10 + 4 * p) / 4] = param[p / 4];
+     }
+     for (int p = 56; p <= 164; p += 4) {
+-        s->reg[(0x20 + 4 * p) / 4] = init_reg_param[p / 4];
+-    }
+-    s->reg[0x300 / 4] = init_reg_param[168 / 4];
+-    s->reg[0x3C0 / 4] = init_reg_param[172 / 4];
+-    s->reg[0x780 / 4] = init_reg_param[176 / 4];
++        s->reg[(0x20 + 4 * p) / 4] = param[p / 4];
++    }
++    s->reg[0x300 / 4] = param[168 / 4];
++    s->reg[0x3C0 / 4] = param[172 / 4];
++    s->reg[0x780 / 4] = param[176 / 4];
+     s->reg[0x6D0 / 4] = 8;
+     s->reg[0x6E0 / 4] = 8;
+     s->latch = 0;
+@@ -754,6 +760,7 @@
+ static const Property nand_props[] = {
+     DEFINE_PROP_STRING("file", CXDNandState, file),
+     DEFINE_PROP_BOOL("snapshot", CXDNandState, snapshot, false),
++    DEFINE_PROP_BOOL("fs5-profile", CXDNandState, fs5_profile, false),
+ };
+ 
+ static void nand_class_init(ObjectClass *klass, const void *data)
+--- a/hw/misc/cxd90014_vph.c
++++ b/hw/misc/cxd90014_vph.c
+@@ -44,6 +44,7 @@
+ #include "hw/core/sysbus.h"
+ #include "hw/core/irq.h"
+ #include "hw/core/qdev-properties.h"
++#include "hw/misc/cxd90014_fs5_dcd.h"
+ #include "migration/vmstate.h"
+ #include "qemu/timer.h"
+ #include "qemu/log.h"
+@@ -97,6 +98,12 @@
+     qemu_irq sysv_vd_out;           /* -> DFE SyncSeq 1V clock (60 Hz) */
+     bool sysv_cold;
+     bool sysv_running;
++    bool log_idle_scanout;
++    bool panel_test;               /* explicit native-output diagnostic */
++    bool fs5_video_signal;         /* explicit simulated display source */
++    bool fs5_color_bars;           /* manual HLE source selection */
++    Cxd90014Fs5DcdSource fs5_dcd_source;
++    void *fs5_dcd_opaque;
+     QemuConsole *con;
+     uint32_t w, h;
+     QemuConsole *hdmi_con;          /* line output (HDMI) */
+@@ -228,7 +232,8 @@
+                     R(AIF(2) + 0x2C) + 1, en);
+             seen = base;
+             flips++;
+-        } else if (!base && (vt == 120 || vt == 600 || vt == 1800)) {
++        } else if (s->log_idle_scanout && !base &&
++                   (vt == 120 || vt == 600 || vt == 1800)) {
+             fprintf(stderr, "[VPH] ch53 still 0 at vsync %u en144=0x%x\n",
+                     vt, en);
+         }
+@@ -242,7 +247,8 @@
+             seen_y = ybase;
+             seen_en = en;
+             yuv_logs++;
+-        } else if (!(en & 1) && (vt == 600 || vt == 3600)) {
++        } else if (s->log_idle_scanout && !(en & 1) &&
++                   (vt == 600 || vt == 3600)) {
+             fprintf(stderr, "[VPH] YUV layer still off at vsync %u "
+                     "en144=0x%x ch51=0x%08x\n", vt, en, ybase);
+         }
+@@ -252,6 +258,8 @@
+     timer_mod(s->lower, now + 200 * SCALE_US);  /* no ack register: pulse */
+     timer_mod(s->tick, now + NANOSECONDS_PER_SECOND / 60);
+ }
++
++#include "sony_fs5_video.inc"
+ 
+ /*
+  * Compose one output: YUV layer from AIF channel ky (when yuv_on), OSD from
+@@ -264,9 +272,12 @@
+                         bool osd_scale, bool osd_armed)
+ {
+     memset(dst, 0, (size_t)W * H * 4);
++    fs5_video_compose(s, dst, W, H, yuv_on, ky);
+ 
+     /* YUV layer (ch51 panel / ch52 line) */
+-    if (yuv_on) {
++    if (fs5_dcd_panel_route(s, yuv_on, ky)) {
++        fs5_dcd_compose(s, dst, W, H);
++    } else if (yuv_on) {
+         /*
+          * ch51 as programmed for live view: one 8-bit luma plane, +0x24
+          * bytes per line, +0x28 bytes skipped after each line, +0x2C
+@@ -377,6 +386,37 @@
+     }
+ }
+ 
++/*
++ * Native panel test generator.  FS5 v4.03 av-cam's "VPH ColorBar"
++ * request reaches 439B14B0, then 439AAB70/439AAB60: +0x5100[2:0]
++ * selects the pattern and bit 4 enables it.  Mode 1 is the stock
++ * colour-bar diagnostic.  The other native pattern modes are not modelled.
++ *
++ * This is the final panel-output generator, independent of AIF/OSD memory.
++ * Post-composition placement follows the panel-output register block and
++ * the firmware's test-active colour-conversion bypass; it remains an
++ * inference pending a hardware comparison.  The equal-width 75% RGB bars
++ * are an approximate palette, not a calibrated Sony test-pattern claim.
++ */
++static bool vph_panel_test_pattern(VphState *s, uint32_t *dst,
++                                   uint32_t width, uint32_t height)
++{
++    static const uint32_t bars[8] = {
++        0xffbfbfbf, 0xffbfbf00, 0xff00bfbf, 0xff00bf00,
++        0xffbf00bf, 0xffbf0000, 0xff0000bf, 0xff000000,
++    };
++
++    if ((R(0x5100) & 0x17) != 0x11) {
++        return false;
++    }
++    for (uint32_t y = 0; y < height; y++) {
++        for (uint32_t x = 0; x < width; x++) {
++            dst[(size_t)y * width + x] = bars[(uint64_t)x * 8 / width];
++        }
++    }
++    return true;
++}
++
+ static bool vph_update(void *opaque)
+ {
+     VphState *s = opaque;
+@@ -409,8 +449,11 @@
+         qemu_console_resize(s->con, W, H);
+         surf = qemu_console_surface(s->con);
+     }
+-    vph_compose(s, surface_data(surf), W, H, yuv_on, 0, 2,
+-                (R(0x404) & 1) ? 4 : 2, false, s->scan_without_arm || (osd_on && osd_armed));
++    if (!vph_panel_test_pattern(s, surface_data(surf), W, H)) {
++        vph_compose(s, surface_data(surf), W, H, yuv_on, 0, 2,
++                    (R(0x404) & 1) ? 4 : 2, false,
++                    s->scan_without_arm || (osd_on && osd_armed));
++    }
+     qemu_console_update_full(s->con);
+     return true;
+ }
+@@ -488,6 +531,12 @@
+ static void vph_write(void *opaque, hwaddr off, uint64_t v, unsigned size)
+ {
+     VphState *s = opaque;
++    /* Explicit host diagnostic: keep native pattern 1 selected even when
++     * stock initialization writes the panel-output mode.  Preserve every
++     * unrelated control bit; ordinary guests retain normal register writes. */
++    if (off == 0x5100 && s->panel_test) {
++        v = (v & ~0x17u) | 0x11u;
++    }
+     /* +0x140 bits 28-29: panel input stage mode.  Write-1-to-set only; see
+      * VPH_140_PANEL_MODE.  A guest clear is accepted but does not take effect,
+      * because the physical panel stage keeps running and the guest's read-back
+@@ -565,11 +614,15 @@
+     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+ 
+     memset(s->vph, 0, sizeof(s->vph));
++    if (s->panel_test) {
++        R(0x5100) = 0x11;
++    }
+     memset(s->sysv, 0, sizeof(s->sysv));
+     s->frame = 0;
+     s->aif_started = 0;
+     s->osd_visible = 0;
+     s->line_visible = 0;
++    s->fs5_color_bars = false;
+     timer_mod(s->tick, now + NANOSECONDS_PER_SECOND / 60);
+     timer_del(s->sysv_1v_timer);
+     if (s->sysv_cold) {
+@@ -590,6 +643,10 @@
+     VphState *s = CXD_VPH(dev);
+     s->w = 640;
+     s->h = 480;
++    if (s->fs5_video_signal) {
++        fprintf(stderr, "[FS5 VIDEO] Simulated preview source enabled. "
++                "Stock OSD composition active.\n");
++    }
+     s->con = qemu_graphic_console_create(dev, 0, &vph_gfx_ops, s);
+     qemu_console_resize(s->con, s->w, s->h);
+     s->hdmi_con = qemu_graphic_console_create(dev, 1, &vph_hdmi_ops, s);
+@@ -631,6 +688,9 @@
+     .version_id = 1,
+     .minimum_version_id = 1,
+     .post_load = vph_post_load,
++    .subsections = (const VMStateDescription * const []) {
++        &vmstate_fs5_video, NULL,
++    },
+     .fields = (const VMStateField[]) {
+         VMSTATE_UINT32_ARRAY(vph, VphState, VPH_SIZE / 4),
+         VMSTATE_UINT32_ARRAY(sysv, VphState, 0x1000 / 4),
+@@ -653,11 +713,20 @@
+     DEFINE_PROP_BOOL("sysv-cold", VphState, sysv_cold, false),
+     DEFINE_PROP_BOOL("scan-without-arm", VphState, scan_without_arm, false),
+     DEFINE_PROP_BOOL("uyvy-by-shape", VphState, uyvy_by_shape, false),
++    DEFINE_PROP_BOOL("log-idle-scanout", VphState, log_idle_scanout, true),
++    DEFINE_PROP_BOOL("panel-test", VphState, panel_test, false),
++    DEFINE_PROP_BOOL("fs5-video-signal", VphState, fs5_video_signal, false),
+ };
+ 
+ static void vph_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    object_class_property_add_bool(klass, "fs5-color-bars",
++                                   fs5_video_get_bars, fs5_video_set_bars);
++    object_class_property_set_description(klass, "fs5-color-bars",
++        "Explicit simulated preview bars below the stock overlay");
++    object_class_property_add_str(klass, "fs5-video-source",
++                                  fs5_video_get_source, NULL);
+     dc->realize = vph_realize;
+     dc->vmsd = &vmstate_cxd_vph;
+     device_class_set_props(dc, vph_props);
+
+--- a/hw/misc/cxd90014_campig.c
++++ b/hw/misc/cxd90014_campig.c
+@@ -110,6 +110,9 @@
+     SysBusDevice parent_obj;
+     MemoryRegion mr;
+     uint32_t r[IN_SIZE / 4];
++    bool second_iif;
++    MemoryRegion iif2_control_mr;
++    uint32_t iif2_control;
+     uint32_t st48, st4c;
+     uint32_t armed;                     /* bits 24..27 */
+     uint64_t base;
+@@ -136,6 +139,8 @@
+ /* end of an input frame: the Iif run bit drops (see header) */
+ static void iif_frame_end(CamPigState *s)
+ {
++    /* The FS5's second IIF uses the same input-frame clock. */
++    s->iif2_control &= ~1u;
+     if (R(0x410) & 1) {
+         R(0x410) &= ~1u;
+         trace_cxd_campig_iif_end(s->base);
+@@ -342,6 +347,7 @@
+     CamPigState *s = CXD_CAMPIG(dev);
+     memset(s->r, 0, sizeof(s->r));
+     s->st48 = s->st4c = s->armed = 0;
++    s->iif2_control = 0;
+     timer_del(s->sg);
+     s->sg_run = s->sg_b = s->sg_hold = false;
+     timer_mod(s->vd, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+@@ -358,18 +364,50 @@
+     s->sg = timer_new_ns(QEMU_CLOCK_VIRTUAL, sg_event, s);
+ }
+ 
++/* FS5 CamCore accesses bits 0 and 16 at F3121410, the second IIF's
++ * run control. Firmware sets the run bit and tests it on the next start.
++ * Stop accepting it as raw retained storage once the input frame ends.
++ */
++static uint64_t iif2_control_read(void *opaque, hwaddr off, unsigned size)
++{
++    CamPigState *s = opaque;
++
++    return s->iif2_control & ~(1u << 16);
++}
++
++static void iif2_control_write(void *opaque, hwaddr off, uint64_t value,
++                               unsigned size)
++{
++    CamPigState *s = opaque;
++
++    s->iif2_control = value;
++}
++
++static const MemoryRegionOps iif2_control_ops = {
++    .read = iif2_control_read,
++    .write = iif2_control_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
+ static void pig_realize(DeviceState *dev, Error **errp)
+ {
+     CamPigState *s = CXD_CAMPIG(dev);
+     memory_region_init_io(&s->mr, OBJECT(dev), &pig_ops, s, "campig",
+                           s->input_unit ? IN_SIZE : PIG_SIZE);
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mr);
++    if (s->second_iif) {
++        memory_region_init_io(&s->iif2_control_mr, OBJECT(dev),
++                              &iif2_control_ops, s, "iif2-control", 4);
++        sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iif2_control_mr);
++    }
+ }
+ 
+ static const Property pig_props[] = {
+     DEFINE_PROP_UINT64("base", CamPigState, base, 0),   /* log only */
+     /* 0xF3120000: Sgc1 sync generator + Iif (see header) */
+     DEFINE_PROP_BOOL("input-unit", CamPigState, input_unit, false),
++    DEFINE_PROP_BOOL("second-iif", CamPigState, second_iif, false),
+ };
+ 
+ static void pig_class_init(ObjectClass *klass, const void *data)
+
+--- a/hw/dma/cxd90014_aif.c
++++ b/hw/dma/cxd90014_aif.c
+@@ -69,6 +69,7 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/cutils.h"
++#include "hw/dma/cxd90014_fs5_aif.h"
+ #include "hw/core/sysbus.h"
+ #include "hw/core/irq.h"
+ #include "hw/core/qdev-properties.h"
+@@ -92,6 +93,8 @@
+     MemoryRegion mr;
+     uint32_t r[AIF_SIZE / 4];
+     uint32_t busy;                  /* bit k = channel k started */
++    Cxd90014AifFrame frame_hook;
++    void *frame_opaque;
+     uint64_t base;
+     uint32_t nch;
+     uint32_t delay_us;
+@@ -279,12 +282,43 @@
+     }
+ }
+ 
++void cxd90014_aif_set_frame_hook(DeviceState *dev, Cxd90014AifFrame frame,
++                                void *opaque)
++{
++    AifState *s = CXD_AIF(dev);
++
++    s->frame_hook = frame;
++    s->frame_opaque = opaque;
++}
++
++static void aif_notify_frame(AifState *s)
++{
++    Cxd90014AifJob jobs[AIF_MAXCH];
++
++    if (!s->frame_hook) {
++        return;
++    }
++    for (int i = 0; i < s->nch; i++) {
++        jobs[i] = (Cxd90014AifJob) {
++            .control = R(CH(i)),
++            .address = R(CH(i) + 0x20),
++            .line_bytes = R(CH(i) + 0x24),
++            .line_gap = R(CH(i) + 0x28),
++            .lines = R(CH(i) + 0x2C) + 1,
++            .rectangular = !(R(CH(i) + 0x34) | R(CH(i) + 0x3C) |
++                             R(CH(i) + 0x44)),
++        };
++    }
++    s->frame_hook(s->frame_opaque, s->base, s->busy, jobs);
++}
++
+ static void aif_complete(AifState *s)
+ {
+     if (!s->busy) {
+         return;
+     }
+     trace_cxd_aif_done(s->base, s->busy);
++    aif_notify_frame(s);
+     if (s->lv_mode != LV_NONE && s->lv_ch >= 0 && s->lv_ch < s->nch &&
+         (s->busy & (1u << s->lv_ch))) {
+         /* chroma is not invented: report a second write channel (ch25 =

@@ -1,0 +1,31 @@
+--- a/hw/misc/cxd90014_vph.c
++++ b/hw/misc/cxd90014_vph.c
+@@ -56,6 +56,7 @@
+ #include "system/address-spaces.h"
+ #include "system/memory.h"
+ #include "qom/object.h"
++#include "trace.h"
+ 
+ #define TYPE_CXD_VPH "cxd90014-vph"
+ OBJECT_DECLARE_SIMPLE_TYPE(VphState, CXD_VPH)
+@@ -573,6 +574,11 @@
+     if (off >= AIF(0) && off < AIF(8) && (off & 0x7f) == 0x00 && (v & 1u)) {
+         unsigned k = (unsigned)((off - AIF(0)) / 0x80);
+         s->aif_started |= 1u << k;
++        trace_cxd_fs5_vph_aif_start(k, (uint32_t)v,
++                                    R(AIF(k) + 0x20),
++                                    R(AIF(k) + 0x24),
++                                    R(AIF(k) + 0x28),
++                                    R(AIF(k) + 0x2c) + 1);
+     }
+     R(off) = v;
+ }
+--- a/hw/misc/trace-events
++++ b/hw/misc/trace-events
+@@ -503,3 +503,6 @@
+ a6k_lens_block(int id, uint64_t a, uint64_t b) "request block 0x%02x (A %" PRIu64 ", reply B %" PRIu64 ")"
+ a6k_lens_reply(uint64_t len, uint64_t pos, uint64_t taken, int id, int64_t us) "reply len %" PRIu64 " at %" PRIu64 " taken %" PRIu64 " first block 0x%02x t=%" PRId64
+ a6k_lens_in(int n, int level, int64_t us) "in%d = %d t=%" PRId64
++
++# FS5 VPH AIF observation only; no DMA model implied.
++cxd_fs5_vph_aif_start(unsigned ch, uint32_t ctrl, uint32_t addr, uint32_t size, uint32_t gap, uint32_t lines) "ch%u start ctrl 0x%x addr 0x%08x size 0x%x gap 0x%x lines %u"

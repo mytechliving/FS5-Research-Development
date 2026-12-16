@@ -1,0 +1,159 @@
+Sony FS5: native RCV queue exhaustion and CCNR recovery
+Client date 2026-12-05; emulator and local artifacts only.
+
+The requested native 4K 10-bit 4:2:2 clip, camera RAM patch and feature
+installer remain unvalidated. No physical camera was accessed. No firmware
+or QEMU device model was modified in this investigation. Read-only observer
+extensions and isolated original-instruction replay supplied the new evidence.
+
+Finding
+-------
+The recurring CCNR close/open cycle in these stock HD standby runs is a
+response to an RCV software job lookup failure. It is not the CCNR close
+timeout, and the release policy does not check an activity deadline here.
+The queue holds two jobs. After both enter state 4, a further allocation
+returns null and the submission API returns 7. Its caller sets an overflow
+flag; the command handler consumes that flag and initiates recovery.
+This does not establish a physical-camera pixel-buffer size defect, a
+silicon FIFO overflow, or the cause of the earlier recording stall.
+
+All four new native trials used the same QEMU executable:
+0ea91a239865f4d2be83e4d94cfeb55c7cdcbf564ade4844005af543029af36a.
+They used a disposable NAND snapshot, virtual-imager, Spica control timers
+and the VFX IIB model. They did not enable synthetic preview, inject a VFX
+pixel fixture, request recording, or run a Beaune encoding test. Each trial
+ended with QEMU/camui return code 0 and completed cleanup. VFX transfers: 0.
+
+1. Release-policy provenance
+----------------------------
+Analysis/ccnr-release-policy-native-qemu-20261205:
+  104 CCNR submissions, 35 opens, 34 closes, no close timeouts or CCNR ISRs.
+  554 release-policy entries, all with r2=0; no activity-check return.
+  Trace SHA256:
+  516b2134b3f2eab0d648659a4fb22a7924ebf9da8741f2f0fad594ef32254368
+
+Every actual close follows:
+  437DCE88 command handler
+    -> 43B54362(2, FFFFFFFF, 0, 0), caller return 437DD11D
+    -> 43B5420C(1, 2, 0, 0), unconditional release branch
+    -> 437DF958(1, 9), controller entry 9 selects resource 0x14
+    -> 437E00E0(0x14, 0), live resource handle
+    -> 436F9DCC, CCNR close.
+
+The literal at 437DD55C resolves, using PC 437DD124, to 43CFD508:
+  "RCV overflow VD Seq Refresh!"
+All active resource ledgers have their open flag set and contain the actual
+close handle. This supersedes the prior report's unobserved policy condition.
+
+2. Overflow-flag writer
+----------------------
+Analysis/rcv-overflow-writer-native-qemu-20261205:
+  108 CCNR submissions; 36 flag sets; 35 positive and 490 zero flag reads.
+  35 recoveries; the final set remains pending at bounded shutdown.
+  Trace SHA256:
+  ebed6b3fe67d0a0412bc6076dfc78f7330753f56ce0ffd761c6d7201a2591573
+
+437DE508 writes byte 44027CE0. Every observed writer has LR 437DF1E1 and
+preserved API result r5=7. The original call to 43964C60 is at 437DF1C6;
+437DF1CA copies its result into r5 before the error handling. No observed
+set came from the Spica error paths. 437DE518 reads and clears the byte;
+the observer at 437DE522 confirms its result and the cleared memory byte.
+
+The earlier PIC candidate 437DB624 was incorrectly named
+rcv_overflow_direct_set in that preserved trace. It writes related state at
+44027CC0, 43F0DFB8 and 44027CBC, not 44027CE0. Later site maps rename it
+rcv_related_state_set. Its 116 hits are not overflow flag writes.
+
+3. Exact queue failure and original-code replay
+-----------------------------------------------
+Analysis/rcv-job-queue-native-qemu-20261205:
+  102 lookup/submission pairs; 68 successes and 34 null/error-7 failures.
+  34 flag sets; 33 recovery closes; one final flag pending at shutdown.
+  Trace SHA256:
+  68a7242cd2942065d08a09885926fedd33a2f2cd1534656bff5365b7722675c0
+
+43964C60 delegates to 4396808C. At 4396818E the latter calls 43B9E608,
+the cyclic allocator. Original instructions implement:
+  index = object[0x70];
+  selected_job = object[0x58 + 4*index];
+  if selected_job[0x164] != 0: return null;
+  selected_job[0x150] = owner;
+  object[0x70] = (index + 1) modulo object[0x7C];
+  return selected_job.
+There is no search of other slots in this routine.
+
+Observed object: 43E7FBE8; owner/manager: 43FA5588.
+Slot pointers: 43FA3674 and 43FA37DC; slot count at object+7C: 2.
+Every failed lookup selects index 0, with both slots in state 4 and both
+owned by 43FA5588. Every null lookup becomes API result 7 and then a flag
+set. These job slots are distinct from the three-buffer CCNR output history
+and the four-slot compressed-history indexing. Their counts must not be
+used interchangeably as a proposed image-buffer expansion.
+
+Tools/replay_rcv_job_lookup.py executes the original allocator and its three
+accessor/index helpers, with no stubbed function or injected completion.
+All 32 complete before/after snapshot pairs pass, including 10 failures.
+Each matches 15 returned registers and 384 bytes of queue/job state.
+All 35 distinct executed instruction windows match stock AV-CAM bytes.
+Reads require captured or previously written bytes; non-stack writes are
+limited to the original owner and index fields. Later failures retain full
+post-lookup snapshots but do not have complete pre-lookup pairs.
+
+Analysis/rcv-job-queue-original-replay-20261205.json
+Analysis/rcv-job-queue-native-audit-20261205.json
+Analysis/rcv-job-queue-observer-audit-20261205.json
+
+The queue audit rejects altered free-slot, API-result and owner controls.
+The separate flag and policy audits reject altered error/writer/flag and
+conditional-policy/closed-resource/caller controls respectively. Generic
+observer audits verify original text windows and trace receipts.
+
+Remaining boundary
+------------------
+The normal completion path must produce and retire real work before changing
+queue capacity or returning synthetic success. The fourth native trial below
+confirms that observed releases are recovery cleanup. Original state setter
+43B9F676, abort release 43B9E716 and common release 43B9E6B2 are separate
+observation points. Their callers are retained in rcv-job-*-functions files.
+The queue finding alone supplies no native RC/Spica/CCNR pixels. The existing
+optional RC command receiver can deliver a command but has no pixel executor
+to consume it; its earlier full-guest trial retained zero acknowledgements.
+Input packing, hardware processing and Beaune encoding remain unresolved.
+
+4. Release is recovery, not normal completion
+--------------------------------------------
+Analysis/rcv-job-release-native-qemu-20261205:
+  92 submissions, 62 successful allocations, 30 overflow/recovery cycles.
+  31 CCNR opens, 30 closes; no close timeout; 0 VFX transfers.
+  366 paired before/after state writes, all written values verified.
+  No RC IRQ41 entry (43965570), execution IRQ entry (4396A598), or normal
+  completion-wait entry (4396A210) during the bounded observation.
+  Trace SHA256:
+  1252e9e6180da370379737d72ca2d298198d603f834af391e35f8129dbc7910d
+
+Each successful allocation is followed by original transitions 0->1 and
+1->4. Each recovery calls 43B9E744 twice. Its first call changes the selected
+job 4->5, then 43B9E716 clears that job 5->0 and the other job 4->0. Cleanup
+through 43B9E6F4 next changes the first job 0->5 and invokes 43B9E6B2 twice,
+yielding 5->0 and 0->0. The second abort sees null queue pointers. The next
+allocation cycle repopulates the two slots; pointer order alternates.
+
+The 60 hits named rcv_queue_finish_release are the common helper 43B9E6B2
+called from recovery (LR 43B9E709/43B9E70F). They are not normal completion
+events. The normal completion handler itself has zero hits. Filters restrict
+this observation to object 43E7FBE8 and jobs 43FA3674/43FA37DC; all matching
+state writes fit below the logging cap. This trial ends after two successful
+allocations, with no overflow flag pending, unlike the preceding trial.
+
+Tools/audit_rcv_job_release.py checks all state writes and each complete
+recovery interval. Three changed-evidence controls are rejected. Its first
+draft assumed fixed slot-pointer ordering and failed; the corrected audit
+derives slot order from each native abort snapshot. No guest rerun or model
+change was needed to resolve that audit assumption.
+Analysis/rcv-job-release-native-audit-20261205.json
+Analysis/rcv-job-release-observer-audit-20261205.json
+
+Increasing the job count alone would delay exhaustion without supplying the
+missing completed work. The next implementation boundary is native RC pixel
+execution and its completion contract, followed by downstream transport and
+encoding. These traces do not validate a camera feature patch or installer.

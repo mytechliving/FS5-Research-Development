@@ -1,0 +1,67 @@
+--- a/hw/dma/cxd90014_mdma.c
++++ b/hw/dma/cxd90014_mdma.c
+@@ -69,6 +69,9 @@
+     uint32_t rx_left[8];
+     QEMUTimer *tx_t[8];
+     bool linked_descriptors;
++    bool paced_requests;
++    uint32_t request_credit[8];
++    bool request_level[8];
+     bool linked_active[8];
+     QEMUTimer *linked_t[8];
+ };
+@@ -202,7 +205,15 @@
+     switch (off) {
+     case 0x00: return s->status;
+     case 0x0C: return s->err;
+-    case 0x1C: return 0;
++    case 0x1C: {
++        uint32_t busy = 0;
++        for (int k = 0; k < 8; k++) {
++            if (s->linked_active[k] && (mdma_ch(s, k)[4] & 1)) {
++                busy |= 1u << k;
++            }
++        }
++        return busy;
++    }
+     }
+     if (s->ppull && off >= 0x100 && off < 0x200 && (off & 0x1f) == 0x04) {
+         uint32_t *c = mdma_ch(s, (off - 0x100) / 0x20);
+@@ -245,10 +256,11 @@
+                 mdma_run_periph(s, k);
+             }
+         } else if (s->linked_descriptors &&
+-                   ((c[2] & ~3u) || s->linked_active[k])) {
++                   ((c[2] & ~3u) || s->linked_active[k] || s->request_credit[k] || mdma_linked_paced(s, k))) {
+             if (!(v & 1)) {
+                 timer_del(s->linked_t[k]);
+                 s->linked_active[k] = false;
++                s->request_credit[k] = 0;
+             } else if (v & (1u << 18)) {
+                 timer_del(s->linked_t[k]);
+             } else if (!(old & 1) || (old & (1u << 18))) {
+@@ -273,6 +285,8 @@
+     memset(s->reg, 0, sizeof(s->reg));
+     s->status = s->err = 0;
+     memset(s->rx_left, 0, sizeof(s->rx_left));
++    memset(s->request_credit, 0, sizeof(s->request_credit));
++    memset(s->request_level, 0, sizeof(s->request_level));
+     for (int k = 0; k < 8; k++) {
+         s->linked_active[k] = false;
+         timer_del(s->linked_t[k]);
+@@ -285,6 +299,7 @@
+ static void mdma_init(Object *obj)
+ {
+     MdmaState *s = CXD_MDMA(obj);
++    qdev_init_gpio_in_named(DEVICE(obj), mdma_burst_request, "burst-request", 8);
+     memory_region_init_io(&s->mr, obj, &mdma_ops, s, "cxd-mdma", 0x1000);
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->mr);
+     for (int i = 0; i < 8; i++) {
+@@ -295,6 +310,7 @@
+ 
+ static const Property mdma_props[] = {
+     DEFINE_PROP_BOOL("linked-descriptors", MdmaState, linked_descriptors, false),
++    DEFINE_PROP_BOOL("paced-requests", MdmaState, paced_requests, false),
+ };
+ 
+ static void mdma_class_init(ObjectClass *klass, const void *data)

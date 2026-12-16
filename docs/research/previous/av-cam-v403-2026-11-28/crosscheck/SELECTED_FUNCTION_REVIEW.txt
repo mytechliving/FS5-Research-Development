@@ -1,0 +1,90 @@
+Selected av-cam.bin v4.03 C-output review
+Date: 2026-11-28 America/New_York
+
+Start with selected-recording-functions.c in this directory. It contains four
+complete function blocks copied verbatim from exports/decompiled/av_cam_00.c,
+preceded only by an explanatory comment. It is Ghidra-inferred pseudocode, not
+original Sony source or buildable firmware. Candidate labels come from earlier
+independently checked code and embedded diagnostic strings.
+
+All four index entries report successful decompilation, empty error messages,
+and zero WARNING comments in their exported C blocks. Each block was complete
+and had balanced braces when copied. The overall export was still growing;
+these already-written blocks were read without altering the exporter or files.
+Block hashes, source lines, metadata and review timestamp are recorded in
+selected-function-review.json. Absence of warnings does not prove correctness.
+
+Function                     File entry   Image VA     Body bytes
+ExCodecEnc::ActivateEncode     0x000CE4AC   0x4360F4AC       1418
+McVioCtrlEnc::ExecuteTrans     0x000D453C   0x4361553C        612
+McPinMain::SetYcData           0x000DF090   0x43620090        680
+McSyncSetMode::SetHardWareInfo 0x000E2304   0x43623304       1366
+
+All entries have Thumb context1. Image-coordinate base is0x43541000; these
+values are not asserted to be physical RAM addresses.
+
+Comparison with independently decoded bytes
+-------------------------------------------
+- ActivateEncode begins by copying input fields at+0x85,+0x86,+0x88 into
+  object fields+0x3C4,+0x3C5,+0x3C6, matching the raw Thumb instructions.
+  The C preserves checks, virtual calls, table lookups and success/failure
+  returns. Its diagnostic PIC expression references the verified pool at
+  fileCEA58 leading to method-name string76EDAF. Its inferred contiguous body
+  ends atfileCEA35, before the nearby literal pool.
+
+- ExecuteTrans preserves stack-buffer setup, descriptor/status checks, error
+  branches and a conditional transfer/message path. The PIC expression using
+  DAT_436157C4 corresponds to raw poolD47C4 and string77238E. The inferred body
+  ends atfileD479F, before its literal-data region. Diagnostic text includes a
+  bool parameter, while inferred C has only an integer this-like parameter;
+  that may reflect an unused/optimized argument and must not be treated as a
+  recovered original C++ declaration.
+
+- SetYcData preserves the initial guard/error path and many descriptor-field
+  copies into local structures. Its string-reference expressions correspond
+  to poolDF354 and method-name string776CEB. The inferred body ends atfile
+  DF337. The second parameter remains undefined4 despite the diagnostic's
+  C++ reference type; structures and argument types need manual annotation.
+
+- SetHardWareInfo preserves static table initialization, format-dependent
+  selection, matching loops and writes to the two codec-selection fields.
+  Constants0xF00 and0x870 are visible in initial table construction, matching
+  the disassembly's 3840/2160 values. Its diagnostic expressions correspond
+  to verified strings778B71 (codec-ID log) and778CFF (method name).
+
+Important noncontiguous-body detail
+----------------------------------
+The final candidate's metadata body_max is imageVA43AAB94B. This does not mean
+one enormous contiguous function extends from0xE2304 through0x56A94B.
+Its1366 total code bytes consist of the1346-byte local main region plus a
+20-byte shared tail atfile56A938..56A94B. The branch atfileE2832 targets this
+helper after restoring saved registers. Independent Thumb decoding verifies:
+  movs r3,#0
+  strb.w r3,[r0,#0x20]
+  strb.w r3,[r0,#0x94]
+  strb.w r3,[r0,#0x21]
+  strb.w r3,[r0,#0x95]
+  bx lr
+The exported C inlines those four flag clears into its failure path. That is
+plausible flow recovery but not proof of the original source function boundary.
+Use actual body-address sets/byte counts rather than body_min..body_max as a
+contiguous extraction range.
+
+Readability and correctness limits
+---------------------------------
+The reviewed C is useful for following the selected control flow. Many callees
+remain FUN_*; PIC references remain DAT_* plus instruction-address constants;
+object structures are flattened into byte/word accesses; and local variables,
+signedness, parameter lists and return types are inferred. Function metadata
+may still list placeholder undefined(void) signatures even when decompiled C
+infers parameters. These are analysis views, not source-language contracts.
+
+This review checked entry modes, selected instruction-to-C correspondences,
+diagnostic references, body endpoints and the shared tail. It did not prove
+every inferred expression against machine code or validate all automatically
+discovered functions elsewhere in the raw image. The wider analysis contains
+known false discoveries in data and must retain that limitation.
+
+No interpretation here establishes an additional recording mode, encoder input
+precision, a hidden10-bit UHD setting, or a safe firmware patch. No camera
+commands or firmware execution occurred during this review.

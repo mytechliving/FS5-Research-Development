@@ -1,0 +1,179 @@
+Sony PXW-FS5 official v4.03 updater: camera-side mode-entry review
+2026-11-26; offline static analysis only
+
+Finding
+----------------------------------------
+The normal-camera UFP handler recognizes updater command0x30 as its explicit
+mode-switch request. After the response stage it starts a delayed worker that
+prepares persistent updater-mode settings and requests a further system action.
+This is a state-changing operation, not merely a USB identity/query operation.
+
+The extracted v4.03 libupdaterufp.so and bin/up.sh are byte-identical to v4.02,
+so the previously reviewed UFP addresses and script behavior apply exactly to
+both extracted versions. libObj.so differs; relevant v4.03 functions were
+located and disassembled independently below.
+
+This review does not establish which precise sequence the Windows executable
+uses. The root investigator's separate host trace is needed for that claim.
+No camera/device was opened or enumerated, no commands were sent, and no
+firmware/native updater executable was run. No runnable camera tool was made.
+
+Inputs and identity checks
+----------------------------------------
+Define TREE403 as:
+firmware/unpacked-v403/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked_unpacked
+TREE402 has the same suffix under firmware/unpacked-v402.
+
+Files read and freshly hashed:
+
+1. TREE403/lib/libupdaterufp.so
+   10104 bytes; identical to TREE402 counterpart.
+   SHA256 ac63a23983234911c70a4fad732bb34c6fdf2924301311e313d3cb0d8d707bd6
+2. TREE403/bin/up.sh
+   5008 bytes; identical to TREE402 counterpart.
+   SHA256 03a70fd0d0ef269c0de9530398d1e4d7cd8fcb089286cff682ee32d097ad16bd
+3. TREE403/bin/ud_send_lsi.elf
+   4276 bytes; identical to TREE402 counterpart.
+   SHA256 cf87f89538ac093bf69d477557005a32f1eb8cf7fb068ee699895a15462ceec9
+4. TREE403/lib/libObj.so
+   22511844 bytes; differs from TREE402's22511940 bytes.
+   v4.03 SHA256 eb174c22ece457613046a21f9a5842f0b997ff69ea141a070f71b43271cab617
+   v4.02 SHA256 aee5d8cb2edad052a34cf53e4675b7f0186f2cf7391cfba5718dd20a7fa46c50
+
+The extracted-tree provenance is inherited from the workspace. This comparison
+does not itself authenticate the original download or prove byte identity of
+Windows versus Mac update packages. Root's EXE/package review owns that step.
+
+All addresses below are ELF virtual addresses, not process/runtime addresses.
+Thumb symbols carry a low bit; code addresses below generally clear that bit.
+Disassembly evidence reused after full-file equality check:
+  diagnostics/fs5-heartbeat/ufp-callback-disassembly.txt
+  diagnostics/fs5-heartbeat/ufp-handler-disassembly.txt
+  diagnostics/fs5-heartbeat/guard-handler-audit.txt
+Only stock-handler evidence was reused; older diagnostic implementation
+instructions in those documents were not followed.
+
+Command map and prerequisites visible in the camera handler
+----------------------------------------
+libupdaterufp.so command dispatcher reads the request command ID at0x1242.
+
+  ID       Handler VA      Role observed
+  0x01     0x1284          Initialize protocol limits/timing response
+  0x10     0x12aa          Check candidate header and update prerequisites
+  0x20     0x15a2          Return current/candidate version information
+  0x30     0x15e4          Prepare mode-switch response; deferred transition
+  0x40     0x15f6          Firmware-data transfer handling, separate from switch
+  0x0100   0x16d8          Completion/activation handling, not an abort operation
+  0x0200   0x1274          State response
+
+INIT at0x1284..0x12a6 reports command/response capacities65536/512 bytes,
+minimum timeout10000, command interval30, and response interval70. These are
+the actual stock constants; their host-side use is part of the host trace.
+
+CHK_GUARD at0x12aa first reports a requested header window and busy status.
+The subsequent branch decrypts the supplied header portion, stores candidate
+model/region/version, and calls helper0xf2c. For the ordinary U-mode candidate,
+that helper checks matching model/region and a newer candidate version. It
+has rejection values0x140,0x141,0x142 for those respective comparisons.
+
+The non-accessory FS5 path then makes power/status IPC calls and reads backup
+property0x00920017. Rejection paths include AC/battery-related results. The
+exact meaning of every returned IPC field and the complete media-presence
+logic have not been independently resolved. Do not claim that this code alone
+proves every published physical prerequisite is enforced.
+
+The mode-switch branch itself does not repeat these model/region/version
+comparisons. This does not make the official guard/preparation stage optional:
+additional application state and host sequencing exist outside that branch.
+This review has not determined all conditions under which the stack accepts
+or rejects an out-of-sequence mode-switch request.
+
+Successful GUARD is state-changing preparation
+----------------------------------------
+At0x1588..0x1590 successful GUARD calls helper0xdec with message value1.
+That helper sends a synchronous OSAL message to ID0x00870257, using source/tag
+0x004b0233. This is more than returning header validity to the host.
+
+Fresh v4.03 libObj.so evidence:
+- UpdaterWrapper::callback: code0x3b1358, symbol0x3b1359, size288.
+  Value1 takes the UPDATER_READY branch0x3b1392..0x3b13a2, selects application
+  event0x16120002, then constructs/queues it at0x3b1404..0x3b140a through
+  helpers0x44da14 and0x44d9f0.
+- UpdaterWrapper::initialize: code0x3b153c, symbol0x3b153d, size112.
+  Registers the receiver for OSAL ID0x00870257 at0x3b1552..0x3b155a.
+- UpdaterWrapper::enableUpdateMode: code0x3b1614, symbol0x3b1615, size184.
+  Allocates a four-byte message for ID0x004b0233 at0x3b163e..0x3b1646,
+  puts value3 in the message at0x3b1666..0x3b166a, then sends it synchronously
+  at0x3b1670..0x3b1674.
+
+The previously recorded v4.02 libObj addresses must not be used as v4.03
+addresses. The control flow and event IDs above are freshly observed in4.03,
+but all higher-level UI/model state transitions have not been traced.
+
+Explicit command0x30 mode-entry path
+----------------------------------------
+1. Dispatcher0x1244..0x1246 branches to handler0x15e4 for command0x30.
+2. Handler0x15e4..0x15f4 sets a successful response and branches to the common
+   response path0x185a.
+3. At0x1878..0x18ae, the handler checks command0x30 plus transport-stage/flag
+   conditions and starts a waitable worker thread. The reviewed code has a
+   one-time flag; this is not evidence that arbitrary replay is appropriate.
+4. Worker0x1958 sleeps5000000 microseconds. Subject to its state flags, it calls
+   system() at0x1984 with the ordinary mode-setting script invocation. The
+   literal at0x1ee7 identifies the normal user-update branch in the script.
+5. The worker then calls helper0x1900. That helper sends asynchronous OSAL
+   request0x00920021 with message fields0x00920141,13,28,32. This is consistent
+   with the official reset/transition stage, but this audit does not assign
+   undocumented hardware meanings to every field.
+
+A separate stock application path also reaches the mode preparation:
+libupdaterufp.so callback0x19ac accepts internal message value3 and invokes the
+same mode-setting script branch followed by helper0x1900. The v4.03 application
+enableUpdateMode method above sends that internal value3. Determining which
+host/UI sequence selects this path versus the delayed0x30 path requires the
+remaining host/application trace.
+
+Persistent effects in the unchanged v4.03 script
+----------------------------------------
+TREE403/bin/up.sh:
+- Lines3-5 choose /setting/updater for persistent updater-mode settings.
+- Lines15-32 define func_usermode; line18 removes old mode flags, line21
+  creates the ordinary mode flag, and line24 calls sync.
+- Lines264-266 select that function and set mode_num2 for normal user update.
+- Lines294-299 invoke the stock low-level helper with that mode number unless
+  already in the updater environment.
+
+This establishes that mode entry writes updater settings before any later
+firmware transfer stage. A USB PID change alone does not describe all effects
+of the transition. No reset/recovery/rollback guarantee follows from this code.
+
+Published prerequisites, read from the local official v4.03 PDF
+----------------------------------------
+firmware/PXW-FS5_V403_E/PXW-FS5_V403_E/PXW-FS5_V403_Win_Mac_Procedure_manual.pdf
+
+- Page3: supplied AC adaptor is required; battery operation is not supported.
+- Page5: remove recording media; maintain AC power; settings return to factory
+  defaults after the update.
+- Page7: connect the supplied USB cable after powering from AC.
+- Pages8-10: version check, camera reset, then update; do not interrupt power
+  or USB during the update.
+- Pages11-12: updater completion is followed by normal camera version-display
+  verification, with4.03 as the intended final version.
+
+The PDF's page8 eligibility sentence says earlier than4.02 even though this is
+the4.03 procedure and page12 names4.03. Treat that sentence as an unresolved
+document inconsistency rather than overriding actual package/host checks.
+The script/firmware review does not supply alternate live-update instructions.
+
+Limits
+======
+- This is static interpretation, not a captured host-to-camera USB transaction.
+- Matching extracted files confirms applicable code, not the camera's current
+  runtime state or successful completion of an update.
+- The normal camera handler does not by itself reveal the Windows executable's
+  exact command order, user-confirmation boundary, timeout policy, or device
+  reconnect matching. Correlate with the root's host executable analysis.
+- Firmware version/model checks and application-state notifications are
+  established; all media/power receivers and every UI transition are not.
+- No custom packages, payloads, bypasses, live tests, or command-sending tools
+  were produced or used for this task.

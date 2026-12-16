@@ -1,0 +1,199 @@
+Sony FS5: native RCV completion dispatch and bounded finisher replay
+Client date: 2026-12-05; final guest observation: 2026-12-06 04:00:07 UTC
+
+Outcome
+The active RC queue uses queue type 2 and request mode 1. These are different
+fields with different meanings. Its normal release runs in execution IRQ
+handler 0x4396A598; the message/wait path at 0x4396694C/0x4396A210 belongs to
+queue type 1. A lack of calls to that wait routine alone therefore cannot
+diagnose the active queue. The fresh guest also has zero IRQ41/execution-IRQ
+entries, so it still supplies no evidence of a native completed RC job.
+
+Six coherent armed-job captures establish the dispatch pointers. Thirty-five
+original-instruction finisher cases check bounded completion policy: seven
+return normally, and 28 reach the explicitly bounded error-logging boundary.
+They are tests with supplied status values, not completed image processing.
+The callback is a gated RCVend diagnostic. Normal slot release occurs before
+it. No QEMU device-model change, camera access, Record request or firmware
+patch was made. Native 4K 10-bit recording and the RAM-patch goal remain open.
+
+Identity and observation scope
+Stock AV-CAM file: Camera Firmware Dumps/unpacked-local/
+  nflasha3_unpacked_unpacked/av-cam.bin
+ARM mapping base: 0x43541000; size: 12,014,616 bytes.
+SHA256: 50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+QEMU SHA256:
+  0ea91a239865f4d2be83e4d94cfeb55c7cdcbf564ade4844005af543029af36a
+Observer binary SHA256:
+  1358ed16d8a9a555630d8b58f931bc1964ef3330b660532b9b5c2731265b1e2d
+Fresh trace SHA256:
+  dc29e4fa105d1eb7e412d8e3f9c2d9999983486f1c3fda573439fb603428e634
+Fresh trial receipt SHA256:
+  d72b766ce8a838a3f26fe737966b3d01b13875621aca3ad00e8a032927136eb7
+
+Tools/fs5_camcore_trace_plugin.c now reads the armed job, primary and active
+queues, active peripheral-state object, owner, owner vtable and callback text
+at the original state-setter continuation 0x43B9F67A. These are RAM reads.
+It does not read MMIO or replace firmware instructions. The six captures are
+sequence 2525,3834,6331,7540,10004,11213. The other job's complete body is not
+captured at each event; a future full-IRQ replay must obtain that coherent
+state rather than fabricate it or silently combine captures from other runs.
+
+Native values and their interpretation
+Primary queue: 0x43E7F788; +0x20 = 0.
+Selected queue: 0x43E7FBE8; +0x20 = 2; +0x7C = 2 slots; +0x80 = 9.
+Jobs: 0x43FA3674 and 0x43FA37DC, with ordering alternating after recovery.
+Captured job state +0x164 = 4. Current queue index +0x78 = 0.
+Pending count +0x28 is 0 at the first arm and 1 at the second. The observation
+is immediately after the state write, before the subsequent pending increment;
+it is not a completed-submit observation.
+Owner at job+0x150: 0x43FA5588; owner vtable: 0x44054988.
+Vtable+8: 0x4396D749, the Thumb entry of request finisher 0x4396D748.
+Request at job+8: mode at request+0x114 = 1; strip count +0x108 = 30.
+Callback at job+0xDC, equivalently request+0xD4: 0x437DE23D (Thumb).
+Peripheral state at queue+0x110: 0x43FA5108.
+State+4 = 0xF3880000; +8 = 0xF3886000; +0x14 = 0xF3881000.
+Input/output channels at +0x3C/+0x40 = 2/3. MDMA base at +0x44 = 0xF0103000.
+The AIF group base at +0x14 is not the MDMA base.
+
+Evidence: audit_rcv_completion_arm.py verifies all six captures against the
+original image, trial receipt and clean shutdown. Deliberately changed job
+state, queue type and finisher pointer are rejected by three negative controls.
+
+IRQ routing and release: original instruction evidence
+1. IRQ41 entry 0x43965570 uses GOT base 0x440AC6B8. Its literal-derived slots
+   0x440B6170/0x440B4DB8/0x440B603C resolve to lock 0x43FA5604, primary queue
+   0x43E7F788 and fallback queue 0x43E7FBE8. Helper 0x43B9E41A reads queue+0x20.
+   Primary type 0 selects the fallback. Selected type 3 would use 0x43B9E5BC;
+   the observed type 2 uses 0x4396A598.
+   The wrapper's 0x43965220(6) call tracks a bit in a RAM array and may log.
+   It is not evidence of an ASIC interrupt acknowledgement. Its paired
+   0x4396528C clears that RAM tracking value.
+2. In 0x4396A598, current job comes from queue+0x58+4*(queue+0x78).
+   0x4396A5EA BL 0x43B9F69A obtains job+8. At 0x4396A5EE..0x4396A5F6,
+   LDR queue+0x20, CMP #1 and BNE select the non-type-1 path at 0x4396A82C.
+   The callback is loaded from request+0xD4 at 0x4396A5F2.
+3. 0x4396A82E loads state from queue+0x110; 0x4396A832 supplies an action
+   output pointer; 0x4396A834 BL 0x43B9F712 dispatches owner-vtable slot+8.
+   Native pointers make that 0x4396D748. Helper 0x43B9F712 also dispatches
+   owner-vtable slot+0 when a successful finisher returns action 2, to start
+   another direct step. That action is not the observed mode-1 result.
+4. 0x4396A66A..0x4396A66E loads action, compares it to 1 and exits if unequal.
+   With action 1, 0x4396A672 MOVS r1,#6 and 0x4396A676 BL 0x43B9F676 set
+   state 6. The queue-type check at 0x4396A67A..0x4396A67E selects the
+   direct release branch at 0x4396A6B0 for type 2.
+5. That branch selects a next slot through 0x43B9E5AA, decrements the pending
+   count through 0x4396A560, and conditionally performs peripheral cleanup
+   and a queued-job restart. The final stores are unambiguous:
+     0x4396A808 MOV r0,r5; 0x4396A80A MOVS r1,#0;
+     0x4396A80C BL 0x43B9F6D0: original STR.W r1,[r0,#0x150] clears owner.
+     0x4396A814 BL 0x43B9F676: original STR.W r1,[r0,#0x164] frees job state.
+     0x4396A818 LDR r3,[sp,#0x24]; 0x4396A81A STR r3,[r4,#0x78]
+       installs the next queue index.
+     0x4396A822 MOV r0,r7; 0x4396A824 LDR.W r1,[r4,#0x80];
+     0x4396A828 BLX r8 invokes the saved callback with result and queue ID.
+   This path keeps the queue's slot pointers. It does not call common release
+   helper 0x43B9E6B2 or normal wait 0x4396A210.
+6. Type 1 instead sends a message using 0x439718D8. Message handler 0x4396694C
+   reaches 0x4396A210. That routine reads bit 24 of *(state+8)+8 through
+   0x43B9EC5C, with up to ten waits through 0x43971A10, calls 0x43B9F7B4,
+   and uses common release 0x43B9E6B2. It is a separate queue policy.
+
+Finisher policy: original instructions and controlled replay
+At 0x4396D758, BL 0x43B9F0B0 reads *state[+0x14] and shifts by the output
+channel times four. Native channel 3 selects bits 12..15 of 0xF3881000.
+At 0x4396D760, BL 0x43B9F0C0 writes 0xF000 to that register, then reads it
+back. The controlled replay uses ordinary private memory for this MMIO space;
+it does not implement write-one-to-clear behavior or a physical interrupt.
+The request's first word selects writes of bit 0, bit 8 or both at base+0x34
+through 0x43B9EC06/0x43B9EC1A. Native mode 1 updates 0xF3880034 with bit 8.
+The precise peripheral semantics of that register update remain unresolved.
+
+0x4396D78A LDR.W request+0x114; 0x4396D78E CMP #2;
+0x4396D790 BNE 0x4396D7DA. Observed request mode 1 takes that branch, writes
+action 1 and does not increment strip counters. Direct request mode 2 takes
+the counter/division path: +0x10C phase, +0x64 divisor, +0x104 completed
+count and +0x108 total. On phase wrap it calls channel cleanup helpers
+0x43B9F3CC/0x43B9F3D2, resets phase and increments completed count.
+The action can be 0 (phase pending), 2 (next strip) or 1 (all strips done).
+
+0x4396D7DC stores action. 0x4396D7E0 ANDS status,#0xE and BEQ at
+0x4396D7E4 accept status nibbles 0/1; other nibbles enter diagnostic logging
+at 0x4396D7E6 and eventually the static error-8 return at 0x4396D84A.
+Accepting status 0 here does not establish that hardware should notify with
+an empty status. The interrupt source and completed processing are caller
+preconditions, outside this isolated routine.
+
+probe_rcv_completion_policy.py replays two retained native request/state
+pairs from route0-program-compressed-qemu-20261205, preserving mode 1 and
+varying all sixteen status nibbles: 32 cases. All write action 1 and leave
+request bytes unchanged. Four return normally; 28 stop before logging.
+Three explicit counterfactual mode-2 cases use completed counts 0/28/29,
+divisor 1 and total 30. They return actions 2/2/1 and increment the count.
+All 35 pass their stated boundaries; only seven execute a complete return.
+
+The initial direct-mode replay stopped at PC 0 because its runtime lock
+binding was missing. That failure is retained. The corrected version restores
+the runtime import header and lock context from a separately retained emulator
+RAM capture, checks original kernel and relocated liro.ko text, and executes
+57 distinct module instruction addresses in each of the three direct cases.
+The image's 33,120-byte module text includes 29,872 nonrelocated bytes that
+match the original ELF. This is a component fixture using another guest's
+runtime binding, not a coherent full-IRQ replay of the fresh six captures.
+
+Callback 0x437DE23C is diagnostic only
+The original body is 26 bytes. At 0x437DE244 LDRSB.W reads debug flag+0xC;
+0x437DE248 CMP #0 and 0x437DE24A BGE return directly at 0x437DE254 BX LR.
+Otherwise 0x437DE24C..0x437DE24E loads format address 0x43CFD661, whose bytes
+are "RCVend\0", and 0x437DE250 B.W tail-calls logging at 0x43927F50.
+Literal resolution gives GOT slot 0x440B0908 -> global 0x43F03D68, so the
+flag address is 0x43F03D74. The callback body writes no job/queue state and
+does not consume its incoming result. Ghidra inlines the logging tail-call;
+the small original body, literals and branch instructions establish its role.
+Its native pointer was captured; execution of this callback was not observed.
+
+Fresh guest outcome and limitations
+Trial: Analysis/rcv-completion-arm-native-qemu-20261205/
+Session: FS5 Emulator/logs/camera-session-20261206T035819Z-lw34pqhc/
+Virtual-imager receiver control, Spica control timers and VFX transport were
+enabled. No host-supplied pixels were provided. The RC stream receiver and
+any future RC pixel executor were not enabled; the current receiver has no
+pixel executor in any case. The run observed 90 CCNR/Spica/VFX submissions,
+248 cyclic RC dispatches, 29 recovery closes, 58 queue aborts and 354 paired
+state writes. IRQ41, execution IRQ and completion wait each have zero entries.
+VFX transferred zero fields. QEMU and CamUI return 0, cleanup is complete;
+launcher code 143 is the requested bounded session shutdown, not a crash.
+Both the generic observer audit and the six-snapshot completion-arm audit pass.
+
+Next boundary
+This establishes what successful RC completion must cause in the observed
+queue, but does not create that completion. The RC command receiver currently
+accepts command windows and awaits a consumed acknowledgement; it performs no
+RC image operation. Any executor must validate command geometry, obtain the
+actual input representation, produce the correct output, and only then signal
+the matching AIF/IRQ completion. Timer-only completion or a forced free state
+would hide the unfinished image operation. A supported identity-only fixture
+could test transport explicitly, but would not establish native resize,
+compressed pixel representation, 10-bit precision or an encoded recording.
+
+The Sirius/DFE findings are cataloged separately. DFE storage, RCV software
+job slots and encoder source buffers are separate resources. Their relationship
+must be established by actual data and ownership, not by increasing a capacity
+constant or observing a successful control return.
+
+Artifacts
+Analysis/rcv-normal-completion-policy-replay-20261205-v2.json
+Analysis/rcv-normal-completion-policy-replay-failure-20261205.json
+Analysis/rcv-completion-policy-tooling-v1-20261205/probe_rcv_completion_policy.py
+Analysis/rcv-completion-arm-native-audit-20261205.json
+Analysis/rcv-completion-arm-observer-audit-20261205.json
+Analysis/rcv-completion-arm-observer-20261205/ (source, header, binary, receipt)
+Analysis/rcv-native-completion-recovered-20261205/ (fresh Ghidra exports)
+Analysis/rcv-completion-extra-recovered-20261205/ (callback and tracking helper)
+Analysis/rcv-normal-completion-*-instructions-20261205.txt
+Analysis/rcv-normal-completion-job-accessors-20261205.txt
+Analysis/rcv-normal-completion-client-literals-20261205.json
+Analysis/rcv-normal-completion-register-helpers-20261205.json
+Analysis/rcv-normal-completion-irq-routing-20261205.json
+Earlier queue evidence: Analysis/rcv-queue-overflow-investigation-20261205.txt
+DFE evidence: Analysis/cxd90009-dfe-review-20261205.txt

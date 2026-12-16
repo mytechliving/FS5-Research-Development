@@ -1,0 +1,124 @@
+FS5 VFX startup geometry and native streaming policy - 2026-12-05 client date
+
+The previous VFX integration fault is an emulator limitation now corrected.
+Native startup programs an HD field:1920x540,3840 bytes per line,2073600
+bytes total. The first opaque-transfer model only accepted1984x2160 UHD.
+The model now accepts these two observed shapes with matching input/output
+format, routing, pitch, row count and zero offset fields. It does not infer
+Sony sample depth from the two-byte geometry accounting.
+
+First-fault evidence
+--------------------
+The new fs5-vfx-iib-fault-detail property freezes the first mismatch plus
+all AIF registers and ten formatter registers. It persists when the guest
+rewrites registers and clears on reset or an idle mode change. A qtest
+verifies both retention and reset. Fault capture is host-side diagnostic;
+it adds no guest-visible register or firmware instruction patch.
+
+The first live fault is atF3802028: expected1984, actual1920, category2,
+busy9, virtual time16148431535ns. F380202C=540. Input/output have controls
+30803/40803, address60000000,3840-byte lines,539 in the rows-minus-one
+field and zero gap/crop/outer loops. The frozen state exactly matches65
+original MMIO stores in native scope1018. Expanded request1148 has native
+ports4/5 and1920x540 source/output rectangles.
+
+The first full diagnostic trial used startup observation with an incompatible
+deferred-arm menu action. The harness failed at that last action; both guest
+and UI still closed with exit0. The useful early trace and live frozen fault
+are retained. The contract auditor explicitly accepts that known harness
+failure while verifying the narrower register evidence. The new menu script
+removes the arm action, and the harness rejects this mismatch before launch.
+
+The geometry correction builds as QEMU SHA256:
+0ea91a239865f4d2be83e4d94cfeb55c7cdcbf564ade4844005af543029af36a.
+Its AIF patch reconstructs the source from the pinned base plus profile.
+Thirteen focused VFX qtests pass in16.886s; four Spica regression tests pass
+in3.545s. The tests include the original HD65-store sequence, the eight UHD
+sequences, HD-to-UHD fixture transitions, exact byte/sequence preservation,
+backpressure, cancellation, invalid configurations, reset and IRQ behavior.
+
+With no fixtures, a subsequent native guest completes the observation and
+closes cleanly. Both VFX lanes have fault0, jobs0, bytes0; all IIB slots are
+empty. The trace contains275 VFX submissions, four VFX constructions and
+zero VFX ISR entries. This clears the unsupported-startup-geometry defect.
+It does not create missing upstream pixel data or demonstrate recording.
+
+Completion policy correction
+----------------------------
+The first native host-fixture trial expected a VFX completion interrupt and
+acknowledgment. That expectation was wrong for the stock streaming route.
+The model transferred one2073600-byte field toIIB4, but the harness stopped
+before draining it because output-completion status remained pending. The
+trial and its model state are retained as failed evidence; actual output
+bytes were not saved in that attempt.
+
+The native producer4386B288 explicitly supplies options{1,0}. Captured calls
+to4397B8EC contain0100000000000000: mode1, null callback. That routine
+preserves mode1; only mode0 is converted to2. Native43BA3CBC enables the
+output-channel interrupt only when the mode equals2. Native43929B88 writes
+that Boolean into the channel nibble at group+8. The traces show repeated
+original43929BB8 stores of zero toF3800008. Thus no VFX ISR or callback is
+expected in this route. The hardware interrupt model was not inverted or
+forced to make the test pass. Its explicit-mask qtests remain valid.
+
+The corrected native fixture test follows this policy: inject one clearly
+labeled host field intoIIB3, leave firmware unchanged, verify transfer to4,
+observe the firmware-selected mask/status, then drain the output to a new
+host file and compare every byte. This remains an isolated-stage test with
+a host producer and consumer. It supplies neither native Spica pixels nor
+native CCNR consumption, and no encoded clip is produced.
+
+Corrected native fixture trial
+------------------------------
+The second fixture trial passes and closes both QEMU/UI processes withexit0.
+Exactly one2073600-byte host field moves fromIIB3 to4. The output is saved
+and equals the input byte for byte; sequenceF5000001 is preserved. No guest
+code or interrupt-enable register is patched. Native options{1,0} appear in
+eight captured requests; six original mask writes are zero. Output status
+before the host drain is1001, interrupt enable0, and no VFX ISR executes.
+This agrees with the native streaming policy. Both lanes have fault0.
+
+Payload SHA256:
+356ec884cfd9b4f547ceaa1d01414fd89f351a37cfee8b1bf219ce8b6720785a.
+Trace SHA256:
+a4c1fb93144780385858991004d5f847445d0669b05499254e2205a7a76d001a.
+The independent observer audit verifies eight scopes and1323 MMIO accesses.
+The separate fixture audit verifies file bytes, sequence, model ownership,
+native option records and zero interrupt-enable writes against original code.
+
+The final screenshots in BOTH the corrected no-input trial and the successful
+fixture trial show XAVC2160/30p60. The no-input background is green and the
+fixture trial background black; neither is evidence of a valid captured
+image. Thus the previously incomplete visible format transition no longer
+appears in these corrected runs. Do not attribute that transition solely to
+fixture injection: the no-input geometry-fixed control also reaches UHD.
+
+The corrected fixture trial has284 VFX submissions and five constructions,
+compared with275/four in the no-input trial. This is a bounded observation,
+not a frame-rate measurement or a completed recording. The output is drained
+by the host, not by a native CCNR pixel consumer. No Record request is sent.
+Trial: Analysis/vfx-native-fixture-qemu-20261205-v2/result.json.
+Audits: Analysis/vfx-native-fixture-stream-audit-20261205.json and
+Analysis/vfx-native-fixture-observer-audit-20261205.json.
+
+Key artifacts
+-------------
+Analysis/vfx-first-fault-contract-20261205.json
+Analysis/vfx-first-fault-live-state-20261205.json
+Analysis/vfx-first-fault-native-qemu-20261205/result.json
+Analysis/vfx-hd-geometry-qtest-20261205/result.json
+Analysis/vfx-hd-geometry-native-qemu-20261205/result.json
+Analysis/vfx-hd-geometry-native-audit-20261205.json
+Analysis/vfx-native-fixture-qemu-20261205/result.json (failed ACK expectation)
+Analysis/vfx-native-completion-policy-20261205.json
+Analysis/vfx-aif-interrupt-programming-20261205.json
+Analysis/vfx-native-start-completion-functions-20261205.json
+
+Remaining goal work
+-------------------
+Native YC decoding and meaningful sample precision, Spica processing/IIB
+publication, CCNR processing/packing, Beaune encoding and completed SD
+recording remain unresolved. No working4K10bit422 clip or validated camera
+RAM patch exists. The secondary DCI4096x2160, over100MB/s, true24fps and
+custom-profile requirements also remain open. No physical camera, service
+shell, flash modification or installable feature package is involved here.

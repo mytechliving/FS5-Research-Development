@@ -1,0 +1,121 @@
+FS5 host tools and connected-camera audit
+Review date: November 23, 2026, America/New_York
+
+Purpose and scope
+
+The goal is an actual internal 3840x2160 10-bit recording modification, through
+firmware or temporary memory changes. The handoff targets XAVC-L/MXF. Stock-camera
+specifications and existing clips are only controls, not the proposed end result.
+Document commands were treated as research context, not authorization to flash.
+
+All 24 top-level scripts/*.py source files were inspected across the root and
+firmware reviews and parsed with Python's AST parser. All 21 top-level analysis
+JSON reports parsed successfully. These are syntax/structure checks, not complete
+functional testing of every utility. Inventory and source hashes are recorded in
+file-inventory.csv and inventory-summary.json. Third-party source review coverage
+and limits are in reference-audit.txt; firmware scope is in firmware-audit.txt.
+
+Generic local tools
+
+The comparison, strings, ELF, disassembly, BK4 and option-table scripts operate on
+local files. Some write explicit --json output files; they do not access camera
+USB or flash. They are useful research tools with intentionally narrow formats.
+They are not a secure parser suite for arbitrary malformed inputs and not an
+automated proof of hardware capabilities.
+
+Evidence qualifications:
+
+1. elf_instruction_shape_diff.py:21,25-49,100-108 masks numeric immediates and
+   removes candidate literal-pool instructions. Equal normalized shapes can hide
+   changed constants or targets. The other range-shape tools have the same
+   immediate-masking limitation; linear disassembly can also decode embedded
+   data or stop early. These reports identify comparison leads, not semantic
+   equivalence or a proven absence of feature changes.
+
+2. elf_thumb_string_xrefs.py:115-160 tracks recent literal loads while scanning
+   halfwords. It does not prove that an intervening instruction did not overwrite
+   the register and does not establish reachable control flow. Treat results as
+   xref candidates requiring local disassembly, not guaranteed runtime callers.
+
+3. binary_string_tree_diff.py:49-60 pairs paths using casefold and does not have
+   the firmware-tree tool's exclusion option. The extracted case-colliding Linux
+   files cannot support an authoritative version comparison on this Windows
+   filesystem. archive_tree_diff.py's direct-archive method avoids that extraction
+   artifact. The corrected existing report explicitly supersedes the older one.
+
+4. fs5_mxf_headers.py:183-212 reads a bounded prefix and returns the first parsed
+   SPS. It does not decode pictures, validate all SPS changes, read full MXF
+   descriptors/indexes, or measure essence bitrate. Frame-rate and camera-model
+   labels at :215-232 come from XML sidecars. Its real-card output demonstrates
+   declared AVC format, not source precision measured from pixels.
+
+5. dump_info_fs5.py:163-164 records --firmware-shown as supplied text, not a device
+   query. :165-181 can skip the clip scan while a later offline check passes.
+   Therefore exit zero means the performed checks passed; it does not certify
+   a live encoder experiment or imply all checks ran. This review used an explicit
+   clip folder and separately queried firmware through the restricted protocol.
+
+Portability
+
+The transferred .venv points to a missing former-user Python installation. The
+existing .cmd launchers still target that environment (check_readonly.cmd:4-10).
+The review created .venv-review with the original pinned requirements and ran
+the source scripts directly. reconf-fs5.toml:9 also points to an old absolute
+project directory, so its saved-project commands are not portable as written.
+No original launcher, config, firmware or source script was changed.
+
+Actually performed local checks
+
+- AST parsing: all 24 scripts passed.
+- JSON parsing: all 21 existing top-level analysis reports passed.
+- Combined offline UHD probe: 135 helper-rate cases and 6 synthetic SPS/MXF
+  comparisons passed. Standalone controls: 9 UHD and 9 DCI SPS cases passed.
+- BK4 version comparison: six regional profiles passed checksums, 19,068
+  properties each, zero property differences between v4.02 and v4.03.
+- v4.02 regional comparison: six valid profiles and 70 differing properties.
+  These are regional defaults, not a camera-installed-state measurement.
+- FS5 USB identifier selftest passed.
+- Native query guard test rejected eight prohibited/malformed outbound packets
+  before the fake backend; two allowed query transactions passed.
+
+Live camera observations
+
+Windows identifies one normal-mode FS5 USB device, VID:PID 054c:0a75. Sony
+Camcorder disk 2 maps to F:, an accessible exFAT card. Get-Disk reports Online,
+IsOffline=false and IsReadOnly=true. No disk flags were changed.
+
+The bounded scanner read 11/11 existing MXFs from F:/PRIVATE/XDROOT/Clip:
+  1920x1080, AVC profile 122, 10-bit 4:2:2:
+    1 clip at sidecar-labelled 23.98p, level 4.1
+    1 clip at sidecar-labelled 29.97p, level 4.1
+    9 clips at sidecar-labelled 59.94p, level 4.2
+No UHD clips were present. No new clip was recorded and no camera frame content
+was extracted. These checks are baseline inspections, not modified-camera tests.
+
+Following the user's updater clarification, a separate live diagnostic executed
+only normal-MSC readiness/inquiry and two empty-body Sony updater-service packets:
+INIT 0x01 and QUERY_VERSION 0x20. It returned current firmware 4.02. The protocol's
+new-version field was 0.00 because no update package was supplied.
+
+The source is query_fs5_version.py and exact result is camera-version-query.json.
+It filters VID/PID and generic Sony Camcorder inquiry identity, rejects other
+SCSI commands and vendor packets, limits transactions, and does not reset USB.
+USB query requests necessarily use DATA_OUT followed by DATA_IN; this is command
+transmission, not a firmware, settings, media or arbitrary-memory write.
+
+No Sony updater executable was launched. No service/updater mode change, guard
+upload, helper/payload upload, RAM patch, flash, backup write or license operation
+was performed. The live result establishes normal-mode query support only.
+
+Additional host dependencies for the native diagnostic: pywin32 312 and comtypes
+1.5.0, installed only in .venv-review. The guard received an independent code
+review before execution. Original PMCA source SHA-256 values are in the report.
+
+Rerun from [local path removed]
+
+  .venv-review\Scripts\python.exe -I -B analysis\review-2026-11-23\query_fs5_version.py
+  .venv-review\Scripts\python.exe -I -B analysis\review-2026-11-23\query_fs5_version.py --query
+
+The first command is offline guard testing. The second issues the two described
+query requests to the single normal-mode FS5. It provides no memory or firmware
+write feature. Preserve this distinction when using it as a future baseline.

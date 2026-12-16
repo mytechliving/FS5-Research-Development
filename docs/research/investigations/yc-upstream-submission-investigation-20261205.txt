@@ -1,0 +1,180 @@
+Upstream YC submission and bounded signed-header investigation
+2026-12-05. Local emulator and retained files only. No physical camera access.
+
+Outcome
+The active HD upstream path is now observed, rather than inferred solely from
+the downstream RC input descriptor. Original4385BA34 calls437DF288 twice, with
+ImageParam+59C and+604, and both requests reach43964AB4. These are two lanes
+writing one declared destination, not two completed frames. No native pixel
+conversion, encoder output, 4K10-bit sample or installable feature patch is
+established. The QEMU hardware model remains unchanged.
+
+Original AV-CAM SHA256:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+The observer validates64 original bytes at every selected instruction site.
+All guests use stock route4, nine startup Select presses, no Record, no Beaune
+peer and no guest-data override. Existing synthetic preview is not native
+image processing. New changes are read-only observer fields and local analysis
+scripts. Retained decompiler text is a lead; native arguments are the evidence.
+
+Signed-header hypothesis: negative result
+Tools/probe_yc_signed_headers.py tests8,480 fixed-field parameterizations,
+3,848 unique physical mappings and15,280 nonconstant features. Unsigned,
+two's-complement, sign-magnitude and zigzag interpretations cover widths8,
+10,12,14,16 in the first/last8 bytes of hypothesized64-byte packets. Byte-unit
+reversals1/2/4/8 and both bit orders/significance directions are included.
+Targets are mean Y/U/V for64x1 image regions. Selection uses21,600 packets of
+the first extent;10,800 withheld packets in each of four extents are checked
+without reselection. All32 selected strongest features are unsigned controls.
+Best training correlation is-0.316295; maximum absolute validation correlation
+is0.378456. This is no stronger than previous failed fixed-field candidates.
+The literal controls cover18 signed values, two byte orders and three invalid
+fields. Runtime21.955214 seconds; the run exits0.
+
+Receipt: Analysis/yc-signed-header-search-20261205/summary.json and training.csv.
+Source files are the two retained arm-hd-source2-surfaces captures. Their full
+digests and five separately calibrated reference-plane digests are recorded.
+The ARM bytes do not have a matched frame/ownership witness. A same-scene
+correlation does not identify a packet layout or decoder. Sony patent
+US8254708B2 supplies only an architectural lead, not FS5 codebook/layout proof.
+No patent-derived pixel transform was added to QEMU.
+
+Static source selection
+4386BAA4 maintains a three-entry cached buffer selection, allocating through
+439282C4 and releasing mismatched units through43928760. Its whole function
+has not been replayed here. The HD initializer selects unit297 atImageParam
++184 and input compression byte+188.43862810/4385C8F8 copy the returned
+address/extent into+5DC/+5E0 and flag188 into descriptor word+5FC. Descriptor
+59C is104 bytes; the second lane starts604. The interpretation of the cached
+ring and allocation failure remains static evidence at this point.
+
+A broad scan found4385BA34 as the actual descriptor consumer. Earlier searches
+matched assignment syntax and missed pointer arguments followed by commas.
+Several exploratory export filenames containing 'source-writer' or 'front-
+writer' actually contain timing, analog-configuration or metadata callbacks.
+They are retained leads, not evidence that those functions write pixel data.
+
+QEMU trial1: narrower observation, not a failed firmware run
+Analysis/yc-front-qemu-20261205 observes119 callback calls,111 downstream
+constructor entries/returns and110 RC dispatches. It observes no437DE594 or
+43964528 calls. The initial interpretation of the simple branch as the active
+path was unproven. The guest exits cleanly and its independent observer audit
+passes. Its final screenshot shows XAVC1080/60i50 andE:61:44 with the existing
+synthetic bars. No new image-processing success is claimed.
+
+QEMU trial2: actual split path
+Analysis/yc-front-qemu-20261205-v2 observes115 complete callback snapshots,
+230 entries each at437DF288 and43964AB4,106 downstream constructor pairs and
+105 RC dispatches. All callback snapshots have DA0=0,D70=0,528=1,C69=1,
+mode1B0=1,routeD8C=4,unit184=297,compression188=1. Both simple builders remain
+unobserved. Both QEMU and camui exit0; all instruction-window/register checks
+pass. The positive control verifies199,437 original memset calls (first1,000
+logged). The full callback fields are snapshots at entry, not an assumption
+that later eligibility checks succeeded; actual submissions are separate hits.
+
+Tools/inspect_yc_front_trace.py matches230 callback/builder/submission chains
+by CPU, pointer offsets and reviewed native stack deltas90/68. All copied
+descriptor fields match the request at submission. The first lane descriptor
+isImageParam+59C, the second+604. The output buffers are887C9000 and88A79800,
+each declared2,820,096 bytes. Both lanes within a pair use the same destination.
+The eight captured downstream RC inputs use those same addresses/capacities.
+Address agreement alone is not a completion or pixel-ownership witness.
+
+The upstream split request at43F0EAF4 has a DIFFERENT layout from the cyclic
+RC expanded request at43F0EA10. Observer field name front_expanded_request
+is a legacy label for a200-byte read window, not a claim of layout equality
+or a proven complete structure size. Verified split-layout fields:
+  00 type;04 input extent count;08 input extent pairs;
+  4C input compression;50 input mode;54 input handle;
+  58 output extent count;5C output extent pairs;
+  7C output pitch u16;7E output height u16;
+  88 output horizontal crop;8C output width/height u16 pair;
+  94 output compression;98 output mode;9C output handle.
+Observed input mode2 has no input-memory extents in this request. Output
+compression is1, mode0, pitch2176,height1242. Lanes cover widths968 and952
+with horizontal crops0 and968. Descriptor source/destination dimensions are
+2208x1242 and1920x540, but the submitted upstream memory surface has1242 rows.
+Do not use the descriptor's540-row downstream geometry as its storage height.
+
+The native budget sequence at437DF6D0..437DF6EC sums output extents and compares
+against pitch*height for flag1 or twice that area otherwise. For these captured
+compressed requests the arithmetic is2,702,592 <=2,820,096. Exact original
+instructions include the conditional shift at437DF6E8 and comparison6EA.
+No guard or output capacity was patched.
+
+Receipts so far
+  yc-front-qemu-audit-20261205.json
+  yc-front-qemu-audit-20261205-v2.json
+  yc-front-request-observation-20261205.json (initial state summary)
+  yc-front-request-handoffs-20261205.json (adds actual copy/stack relationships)
+Trial2 trace SHA256:
+34ee1f4685c4d2cc0f771bffd80ef723c355c4caf8c1959ae78b099989b8ba40
+
+QEMU trial3 and native construction validation
+Analysis/yc-front-qemu-20261205-v3 adds read-only observation at437DF3BA
+(after the native lane/crop queries),437DF6EA (capacity comparison), the
+rejection branch437DF6EE, and native submit return437DF724.117 callbacks
+produce234 paired-lane requests. Every budget snapshot has capacity2,820,096,
+required2,702,592,flag1. All234 submissions return0 and no rejection branch
+executes. These returns do not prove hardware completion or valid pixels.
+Both guest processes close with exit0 and the independent observer audit
+passes.199,723 original memset windows are checked; all sites have zero
+bad instruction windows/register reads.
+
+Tools/inspect_yc_front_trace.py independently matches all234 complete chains,
+including native capacity registers and synchronous submit returns. Receipt:
+  Analysis/yc-front-submission-chain-20261205.json
+Trial3 trace SHA256:
+a3d91c4756ad62f6c4edb8b5f41ba2674a751e97275d3e117ca81d3c2e439c61
+
+Tools/replay_yc_front_construction.py begins at the observed interior boundary
+437DF3BA and stops at437DF6EA, before executing the capacity branch. The first
+eight native register/stack/neighborhood snapshots are independent inputs.
+The earlier queries and caller callbacks are outside this replay; no return
+value for them is invented. The source descriptor is unchanged except for
+explicit private flag controls. All212 generated bytes start poisoned:
+28 bytes at43F0EAD8 followed by184-byte request43F0EAF4. The remaining16
+captured-window bytes remain poison and are not claimed as generated output.
+Original code/literal reads are checked; mutable data reads must come from
+captured inputs or preceding native writes. No MMIO is touched.
+
+Eight native baselines reproduce every generated byte and all three native
+capacity registers. Four flag0 variants keep the original extent but execute
+the original alignment path. Pitch changes2176->1984 and required storage
+becomes1984*1242*2 =4,928,256 bytes, exceeding2,820,096. Only three generated
+bytes differ: pitch bytes at workspace98/99 and output-flag byteB0. The native
+algorithm has therefore calculated an insufficient budget; these variants
+stop before actually taking the reject branch. No alternate allocation,
+forced success or completed uncompressed surface is claimed.
+
+All12 cases pass;417 distinct original instruction windows are verified.
+The independent audit verifies exact generated ranges, native comparisons,
+format-specific capacity arithmetic and byte differences. Altered capacity,
+instruction and private-pitch receipts are rejected.
+  Analysis/yc-front-construction-replay-20261205.json
+    SHA5e72400b1e573e708ebab924e5f1275a7c1729cc923b425770c8797e0f68ee66
+  Analysis/yc-front-construction-audit-20261205.json
+The earlier downstream bounds result concerned a different constructor and
+geometry. This upstream4,928,256-byte requirement must not be replaced by
+the downstream4,769,280-byte touched-range estimate.
+
+Reproduction; choose fresh output paths
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/build_camcore_trace_plugin.py --sites Analysis/yc-front-observer-sites-20261205-v3.json --output Analysis/NEW-observer
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --observer Analysis/NEW-observer --setup-selects 9 --setup-delay 5 --output Analysis/NEW-trial
+  python Tools/audit_ccnr_qemu_observer.py --trial Analysis/NEW-trial --output Analysis/NEW-observer-audit.json
+  python Tools/inspect_yc_front_trace.py --trial Analysis/NEW-trial --audit Analysis/NEW-observer-audit.json --output Analysis/NEW-chain.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_yc_front_construction.py --trial Analysis/NEW-trial --output Analysis/NEW-replay.json
+  python Tools/audit_yc_front_construction.py --replay Analysis/NEW-replay.json --output Analysis/NEW-replay-audit.json
+Pinned Unicorn SHA:
+bbbe274bd7163d37fbf30cc3d294f3070160c96c6ea4e2fe98e24b4201792212
+Pinned QEMU SHA (all three observer builds/trials verify the binary):
+78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3
+
+Next work
+Establish the native upstream allocation choices for a >=4,928,256-byte HD
+surface, rather than merely clearing input compression at the later reader.
+Trace43964AB4->43967D44 to the actual upstream hardware/program submission
+and its completion contract. The descriptor now has a witnessed producer,
+but no executed pixel transform. Extend the source allocation and format
+chain coherently before a 4K trial. Movie YC decoding/uncompressed source
+generation and Beaune encoding remain unimplemented; no installer is ready.

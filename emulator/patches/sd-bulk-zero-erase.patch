@@ -1,0 +1,71 @@
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -162,6 +162,7 @@
+     /* Static properties */
+ 
+     uint8_t spec_version;
++    bool erase_blocks_as_zero;
+     uint64_t boot_part_size;
+     uint64_t rpmb_part_size;
+     bool sony_legacy_backend;
+@@ -459,6 +460,9 @@
+     if (sd->size > SDSC_MAX_CAPACITY) {
+         sd->scr[1] = (sd->scr[1] & 0x0f) | (3 << 4); /* SDHC Security Version 2.00 */
+     }
++    if (!sd->erase_blocks_as_zero) {
++        sd->scr[1] |= 0x80; /* DATA_STAT_AFTER_ERASE: erased bits are one. */
++    }
+     sd->scr[2] = 0x00;          /* Extended Security is not supported. */
+     if (sd->spec_version >= SD_PHY_SPECv3_01_VERS) {
+         sd->scr[2] |= 1 << 7;   /* Spec Version 3.0X */
+@@ -476,7 +480,7 @@
+ #define MID     0xaa
+ #define OID     "XY"
+ #define PNM     "QEMU!"
+-#define PRV     0x01
++#define PRV     0x02
+ #define MDT_YR  2006
+ #define MDT_MON 2
+ 
+@@ -1398,7 +1402,8 @@
+         sdsc = false;
+     }
+ 
+-    if (erase_start > sd->size || erase_end > sd->size) {
++    if (erase_start >= sd->size || erase_end >= sd->size ||
++        erase_start > erase_end) {
+         sd->card_status |= OUT_OF_RANGE;
+         sd->erase_start = INVALID_ADDRESS;
+         sd->erase_end = INVALID_ADDRESS;
+@@ -1409,7 +1414,22 @@
+     sd->erase_end = INVALID_ADDRESS;
+     sd->csd[14] |= 0x40;
+ 
+-    memset(sd->data, 0xff, erase_len);
++    /* SDHC/SDXC have no per-group write protection. The requested end block
++     * is inclusive. Let the block layer zero/unmap this one bounded extent;
++     * do not monopolize the device loop with one host write per sector.
++     * Adapted from Christian Speich's SD erase optimization (QEMU v4 5/7, 6/7).
++     */
++    if (!sdsc && sd->erase_blocks_as_zero) {
++        uint64_t bytes = erase_end - erase_start + erase_len;
++        if (!sd->blk || blk_pwrite_zeroes(sd->blk,
++                erase_start + sd_part_offset(sd), bytes, BDRV_REQ_MAY_UNMAP) < 0) {
++            sd->card_status |= R_CSR_CC_ERROR_MASK;
++            error_report("sd_erase: host zero-write failed");
++        }
++        return;
++    }
++
++    memset(sd->data, sd->erase_blocks_as_zero ? 0x00 : 0xff, erase_len);
+     for (erase_addr = erase_start; erase_addr <= erase_end;
+          erase_addr += erase_len) {
+         if (sdsc) {
+@@ -3296,6 +3316,7 @@
+ 
+ static const Property sdmmc_common_properties[] = {
+     DEFINE_PROP_DRIVE("drive", SDState, blk),
++    DEFINE_PROP_BOOL("erase-blocks-as-zero", SDState, erase_blocks_as_zero, false),
+ };
+ 
+ static const Property sd_properties[] = {

@@ -1,0 +1,21 @@
+--- a/accel/tcg/plugin-gen.c
++++ b/accel/tcg/plugin-gen.c
+@@ -99,15 +99,10 @@
+ 
+ static TCGv_i32 gen_cpu_index(void)
+ {
+-    /*
+-     * Optimize when we run with a single vcpu. All values using cpu_index,
+-     * including scoreboard index, will be optimized out.
+-     * User-mode flushes all TBs when setting this flag.
+-     * In system-mode, all vcpus are created before generating code.
++    /* A shared TB can run on another vCPU even without CF_PARALLEL:
++     * single-threaded system emulation with icount still schedules SMP CPUs.
++     * Resolve the executing CPU at runtime for callbacks and scoreboards.
+      */
+-    if (!tcg_cflags_has(current_cpu, CF_PARALLEL)) {
+-        return tcg_constant_i32(current_cpu->cpu_index);
+-    }
+     TCGv_i32 cpu_index = tcg_temp_ebb_new_i32();
+     tcg_gen_ld_i32(cpu_index, tcg_env,
+                    offsetof(CPUState, cpu_index) - sizeof(CPUState));

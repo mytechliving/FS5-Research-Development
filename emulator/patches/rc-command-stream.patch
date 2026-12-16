@@ -1,0 +1,18 @@
+--- a/hw/arm/sony_a6000.c
++++ b/hw/arm/sony_a6000.c
+@@ -174,6 +174,7 @@
+ struct A6KMachineState {
+     MachineState parent;
+     bool fs5_profile;              /* explicit FS5 direct-boot profile */
++    DeviceState *fs5_mdma[2];      /* RC command transport connection */
+     bool fs5_beaune_enabled;
+     char *fs5_beaune_boot_dir;
+     struct Fs5BeauneState *fs5_beaune;
+@@ -2896,6 +2897,7 @@
+     /* av-cam memory DMA, 2 x 8 channels, GIC 173..188 */
+     for (int u = 0; u < 2; u++) {
+         dev = qdev_new("cxd90014-mdma");
++        s->fs5_mdma[u] = dev;
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+         sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0xF0102000 + u * 0x1000);
+         for (int c = 0; c < 8; c++) {

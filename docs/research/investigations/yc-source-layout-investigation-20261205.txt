@@ -1,0 +1,109 @@
+Retained source format investigation, 2026-12-05
+
+Scope and current outcome
+All work in this pass was offline. No physical camera was opened or changed.
+The goal remains unachieved: no native 4K 10-bit encoded clip or validated
+camera feature patch has been produced. The existing HD/UHD/DCI SDF byte-copy
+model was not changed. None of the format hypotheses below is installed as a
+QEMU pixel decoder.
+
+Source identity and ownership boundary
+Both captures contain 4,149,248 bytes from requested address A7000000:
+  arm-hd-source2-surfaces-20261203.bin
+    ba04f6c0b89e23c3e9ce2a3f0ae310914cedf6fec1bd6310aad6a9744c81b1be
+  arm-hd-source2-surfaces-repeat-20261203.bin
+    fda587e113daa3825a26ce06af2268620d92d1c72731fb71aa8b3c3edeb93875
+Each script verifies the actual file against its complete-transfer manifest.
+Two extent strides of 0x1FA400 are examined per file, with a hypothesized
+2,073,600-byte active prefix (32,400 blocks of 64 bytes) in each extent.
+The extents were reused after Stop. Earlier SSYC keys do not identify these
+bytes as particular recorded frames. Separately calibrated Beaune inputs from
+the stationary scene are statistical references only.
+
+Intrinsic structure
+Tools/probe_yc_block_pitch.py measures bit differences at lags 1..256 blocks.
+It samples 4,096 pairs independently from each contiguous half of each extent;
+no pair crosses the half boundary. All eight regions rank lag 30 first.
+This corresponds to a candidate 1,920-byte pitch and 1,080 rows per active
+prefix. It supports the supplied 64-byte horizontal-unit hypothesis without
+establishing what those units encode. A synthetic 30-block fixture and five
+known popcounts pass. Full lag scores and random-pair comparisons are retained
+in yc-block-pitch-20261205.json.
+
+The first extent has byte 6 = FC in 32,399/32,400 blocks and byte 7 = FF in
+32,348 blocks. Bytes 32..55 have strongly uneven zero/payload distributions.
+These are observed format constraints, not identified headers or bit planes.
+The per-position entropy tables are in yc-block-header-search-20261205.json.
+
+Rejected pixel-field leads
+Tools/probe_yc_block_headers.py searches aligned 64-bit windows, both byte
+orders, and 8/10/12-bit fields against four candidate 64-pixel block shapes.
+Its best held-out correlations across the four extents are about -0.39..-0.41
+against V block means. They do not identify a sample field or codec.
+
+Tools/probe_yc_variable_headers.py tests 6,839 nonconstant prefix hypotheses
+against 24 targets: unary lengths, Exp-Golomb-style values, Rice-style values,
+and following raw fields, with several byte/bit orders. Candidate selection
+uses only the first extent's first two thirds; validation uses the final third
+of all four extents. Every evaluated field must parse every block, with no
+imputed invalid values. The best training correlation is -0.352714, but its
+held-out correlations fall to -0.120200, -0.118351, -0.105665 and -0.101878.
+This fails as a convincing sample-field identification. Eight known unsigned
+and signed code controls, missing-terminator and overrun controls pass.
+See yc-variable-header-search-20261205.json.
+
+Tools/check_yc_arw2_headers.py tests a separate bounded alternative suggested
+by Sony's known RAW compression family. Field positions come from the primary
+LibRaw sony_arw2_load_raw implementation:
+https://github.com/LibRaw/LibRaw/blob/master/src/decoders/decoders_dcraw.cpp
+All 16 aligned-layout cases (four byte permutations across four extents) have
+34,553..44,909 inconsistent extrema headers out of 129,600 headers per case.
+Four positive/negative header controls pass. These direct ARW2 layouts are
+rejected; this does not rule out other compression families or transformations.
+No ARW2 pixel decoder was implemented. See yc-arw2-header-check-20261205.json.
+
+Native DECOMP stage lead
+Retained cross-reference ownership was misleading around 438E3C24/438E3D70.
+Fresh bounded Thumb exports recover those exact entries from the read-only
+Ghidra project. Bounds were reviewed against original prologues and returns:
+  438E3C24..438E3D68 exclusive
+  438E3D70..438E402E exclusive
+The latter calls native 43A007D0 (acquire), 43A00950 (start), and 43A0085C
+(release), with diagnostic strings naming sa_func_DECOMP. The earlier
+yc-decomp-stage-candidates file includes neighboring 438E3B30; that function
+must not be mistaken for either newly recovered entry.
+
+Static call-chain review:
+  43A007D0 -> 43BBF2A8 -> 439FFE14, with function selector 2C
+  43A00950 -> 43A00658, building addresses/geometry and parameter records
+  43A00950 -> 43BBF2BA -> 43A00174 -> 439FFB3C -> request submission
+  43BAF80A copies a request to a message pool and submits it through 43556218
+The parameter builder uses fixed 14-bit masks and several numeric thresholds;
+their physical meaning and relevance to the retained source format are open.
+These ARM routines do not constitute a software pixel decoder. Their native
+accelerator computation is not implemented by the existing generic SA model.
+The selected functions were decompiled here, not executed as a full SA job.
+
+An available SA module, sabin/sa_camdsp_bayer.bin, has size 595,332 and SHA
+c9b9c483f16ba5b12c095cebfb54ae96f831f79c637889db731e99fb6c99ed89.
+Its header magic is 91130AAA with tag CAMDSP_B0.00. The other repository's
+src/a6400/sensor/sabin.py independently documents that container family.
+No dispatch-table evidence yet connects this module to selector 2C, and no
+SA instruction-set or pixel-code execution has been recovered in this pass.
+Do not infer a YC decoder merely from the DECOMP name or module filename.
+
+Next discriminating work
+Trace selector 2C to its actual loaded SA program and establish its input
+contract before attempting a decoder. The recording-source YC format and
+Beaune picture/DMA/accelerator execution remain unresolved. A statistical
+correlation, guessed patent algorithm or synthetic completion is insufficient
+to validate a 10-bit recording patch.
+
+Correction from the subsequent native loader investigation
+============================================================
+The module mapping was later resolved. Backup.bin record104 maps client0x93,
+selector0x2C to /usr/sabin/sa_ebc_dec.bin; that file is absent from inspected
+firmware. Record40 maps selector4 to sa_camdsp_bayer.bin. The full QEMU loader
+trace confirms the 0x2C lookup and ENOENT. Thus the Bayer module is not the
+0x2C DECOMP program. The DECOMP stage's connection to the recording YC buffers
+is still unproven. See Analysis/sa-decomp-loader-investigation-20261205.txt.

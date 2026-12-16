@@ -1,0 +1,20 @@
+Before you spend a lot of time rewiring the 2 GB HFR buffer or squeezing the 48 MB pool, there are three quick checks in av-cam + DmmConfig.bin that will tell you immediately which path is viable:
+
+Check the exact 10-bit 4:2:2 pixel packing & stride first (from HD 10-bit 4:2:2)
+
+At 3840×2160:
+Packed 10-bit 4:2:2 (2.5 B/px) = 20.74 MB/frame (+ pitch/alignment).
+Unpacked / 16-bit container 4:2:2 (4 B/px) = 33.18 MB/frame.
+Packed 10-bit 4:2:0 (1.875 B/px) = 15.55 MB/frame.
+That means 3 × 16 MB only fits 4K 10-bit 4:2:0, not 4:2:2. 2 × 24 MB only works if the DMA format is truly packed 10-bit (≤ 24 MB with stride) and the ISP→encoder ring doesn't stall with only 2 slots (if it normally expects 3+, you may need to disable B-frames / use IPPP or I-only to avoid starving the ring). If it's unpacked 16-bit (33.2 MB), the 48 MB pool is out completely.
+
+Verify whether the 2 GB HFR buffer is actually reachable by the live VENC/codec DMA
+
+Look up the HFR allocator in av-cam (on BIONZ X it's usually SuperSlowManagerMainLsi / SHS / AllocNew) and check the DMM unit ID + physical address range it gets from DmmConfig.bin:
+Best case: It's a normal Main-LSI DMM extent (e.g. DDR-B) on the same bus with the same attributes/tag as the 48 MB pool, and both the ISP/AIF write master and the video encoder read master can address it concurrently (full-duplex). In that case, you can just point the movie frame-buffer DMM unit at that extent (or override via DmmConfig.bin / DmmConfigExtra.bin if dmm.ko has dmm_ctrl_LoadExtraMapHdlr).
+Gotcha to watch for: On some Sony HFR designs, the 2 GB buffer sits behind a dedicated HFR/sensor path or only supports burst-write-then-readback (half-duplex), or the video encoder DMA/bus bridge can't address those PAs directly. Checking the DMA descriptor base-address bits and which AIF/VENC channels touch the HFR unit will confirm this fast.
+Middle-ground option if HFR isn't directly usable by VENC
+
+Instead of trying to cram 4K 10-bit 4:2:2 into the 48 MB sub-pool alone, check the full DmmConfig.bin map for what sits adjacent to that 48 MB region. Usually there are movie-idle pools (still/RAW capture, playback, proxy, etc.) in the same DRAM bank where borrowing 16–32 MB gives you a clean 64–72 MB (3 × 22–24 MB) ring buffer without fighting a separate HFR bus or a 2-buffer ping-pong bottleneck.
+
+Also worth double-checking in your encoder preset records before moving buffers: make sure the hardware encoder block itself accepts 10-bit 4:2:2 at 3840×2160 (clock/macroblock throughput + bitstream CPB/VBV buffer size), since stock FS5 caps 4K at 8-bit 4:2:0 while doing 10-bit 4:2:2 only in HD.

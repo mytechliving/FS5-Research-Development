@@ -1,0 +1,126 @@
+FS5 stock UHD middle pipeline and Spica completion experiment
+Client date: 2026-12-05. Trials finish2026-12-06 UTC.
+
+Result
+------
+The native route is RC -> Spica -> VFX -> CCNR. The first left Spica callback
+queue was full and no Spica interrupt was delivered in the baseline emulator.
+An opt-in command model restores both lanes' starts and original ISR entries.
+It does not generate native pixels. The goal remains incomplete: there is no
+working 4K10-bit clip, camera RAM patch, or feature installer.
+
+Only local files and disposable QEMU guests were used. No Record request,
+camera connection, firmware instruction patch, persistent NAND change, or
+Beaune codec peer was used in these trials.
+
+Corrected function identity
+---------------------------
+4386B0BC = Sequence_Movie Spica producer;43974E20 = SpicaApiExecute.
+43975458 = Spica driver,43BA1CDE = its native hardware start.
+4386B288 = VFX producer;4397B8EC = ddl_VfxSimpleTransferStart.
+43BA41E0 builds/programs the expanded VFX transfer.
+4386A65C then prepares CCNR;436FAB48 binds its request.
+
+The first ccnr-middle capture used provisional names yc_middle_vfx and
+middle_vfx_submit for Spica, and yc_middle_src/middle_src_submit for VFX.
+Those names were incorrect. The unchanged archived capture is interpreted by
+its verified PC. Current observer source/profile use Spica/VFX names.
+No SRC stage is established between these producers.
+
+Identity comes from original AV-CAM diagnostic strings, not resemblance to
+another camera: literals4386B278/27C/284 resolve to SpicaApiSetTaneKeisuu,
+SpicaApiExpandParam and SpicaApiExecute errors. Literal4386B4CC resolves to
+ddl_VfxSimpleTransferStart. Native image SHA256:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+
+Transport contract
+------------------
+Eight bounded scopes in each of the baseline and model trials match:
+  lane0: SpicaF381 IIB2 -> IIB3; VFXF380 IIB3 -> IIB4; CCNR selector4.
+  lane1: SpicaF391 IIB5 -> IIB6; VFXF390 IIB6 -> IIB7; CCNR selector7.
+The RC output endpoints2/5 were established by the preceding native RC
+constructor/submit checkpoint; the present middle scopes start at Spica.
+
+Spica request width1984,height2160; input/output IIB modes2 and native port
+numbers match AIF control bits. Input/output span0082C800=8570880 bytes,
+exactly1984*2160*2, with zero rectangular row field. VFX uses0F80=3968 bytes
+per row and row field086F=2159. Its two copied48-byte endpoint descriptors
+match the original request and the actual MMIO, and its output selector
+matches the immediately following CCNR bind. The shared address60000000
+means IIB in this path; it is not an output DDR surface.
+
+Spica channel2 also reads bus08D6B180 with span000157C0=88000. Its role is
+not established here. The geometry unit's two-byte transport accounting is
+not enough to identify Y/C packing or distinguish8-bit from10-bit precision.
+
+Completion contract and model
+-----------------------------
+Original IRQ descriptors at4405797C/4405798C are{1,81,0,43BA1A1B} and
+{1,82,0,43BA1A2F}. Those wrappers select lane0/1 then tail-call439750AC.
+Native43976798 writes ACK11111 and interrupt-enable11010;43976B74 reads
+core+10 and acknowledges the same value at+14. The handler at439750AC
+processes bit10 and bit1000, dequeues callbacks and handles error10000.
+43BA1CDE starts the AIF endpoints and writes core+20=1.
+
+The pinned reference repository already has a cxd90014-zma control device
+with these registers and IRQ routes, but the board instantiates it only for
+its still-capture profile. Its name reflects that other project's use; it
+does not establish that FS5 Spica is a JPEG encoder. The new FS5 machine
+property spica-control=on explicitly reuses only the command model. Default
+FS5 behavior remains unchanged. The500us then500us completion events are
+the existing model's timing hypothesis, not recovered silicon timing.
+
+Baseline trial: spica-vfx-baseline-qemu-20261205
+  60 submit calls.30 starts on right, none on left.0 ISR/status calls.
+  Left callback slots both occupied in8/8 captured left entry states.
+  Right slots empty in8/8 captured right entry states.
+Model trial: spica-vfx-control-qemu-20261205
+  58 submit calls.29 starts per lane;58 ISR/status entries per lane.
+  Callback slots empty in all16 captured driver entries.
+  Both guests close with QEMU/UI exit0 and complete cleanup.
+  Different call counts reflect the bounded wall-clock interval.
+
+QEMU binary before:
+c94ef30741ec0bb51f1ff53af0e76b68f34ec790f403b8fa1205cd3c10fcbf83
+After:
+499c53f42c184c23e67f34dbc881ae4f2e85d883f45bedc4e11b8f38aa6672e6
+The build receipt retains source hashes, old board/profile and old executable.
+
+Validation
+----------
+Four focused qtests passed: no default Spica completion; both GIC wires and
+W1C acknowledgements; pending masked status; stop/reset cancel pending events.
+Two independent native observer audits pass, including original code windows,
+event order, same-stack scopes, menu receipts and guest cleanup.
+The route audit checks16 scopes total, both lanes and copied VFX requests;
+it rejects a wrong VFX source selector and a shortened Spica transfer span.
+The changed board section of the reproducible profile patch applies cleanly
+to the pinned pristine board. Other unchanged patch sections were not rerun.
+
+Reproduce with the existing isolated WSL tools:
+  python Tools/build_camcore_trace_plugin.py --output NEW_OBSERVER
+    --sites Analysis/spica-vfx-sites-20261205.json
+  python Tools/trial_camcore_qemu.py --output NEW_TRIAL --observer NEW_OBSERVER
+    --setup-selects 9 --defer-observer
+    --menu-script Analysis/yc-uhd-stock-menu-sequence-20261205.json
+    --standby-seconds 8 --spica-control
+Each command is shown over multiple lines for readability. Invoke it through
+Tools/run-arm-replay.sh in WSL to select the isolated analysis runtime.
+Full rebuild remains FS5 Emulator/setup-qemu.sh.
+
+Remaining work
+--------------
+The final captured menu still reads XAVC2160/30p60 over black with E:61:44.
+YC source packing/decompression, actual IIB pixel delivery and Spica filter
+semantics, CCNR pixel processing and Beaune encoding remain unimplemented or
+unverified. The opt-in command completion model cannot validate a recording
+patch, and this emulator-only stall finding does not explain the earlier
+physical camera recording failure.
+
+Primary evidence:
+  Analysis/spica-vfx-routing-control-audit-20261205.json
+  Analysis/spica-vfx-baseline-observer-audit-20261205.json
+  Analysis/spica-vfx-control-observer-audit-20261205.json
+  Analysis/spica-control-qemu-build-20261205/result.json
+  Analysis/spica-control-profile-patch-check-20261205.json
+  FS5 Emulator/tests/test_spica_control.py

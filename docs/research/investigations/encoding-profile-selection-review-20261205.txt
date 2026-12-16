@@ -1,0 +1,134 @@
+FS5 AV-CAM encoding profile selection: original instructions and bounded replay
+2026-12-05 (client date)
+
+Scope and identity
+The user's request did not include the referenced decompiled function or an
+address. This review therefore uses 0x4360E010 as an explicitly provisional
+workspace target. It does not identify an unseen supplied function.
+AV-CAM v4.03 is loaded at 0x43541000; size 12,014,616 bytes; SHA-256:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+The dumped image matches the extracted official v4.03 image. Addresses below
+are ARM virtual addresses unless specifically labeled Beaune/SPU.
+
+Result
+The sequence profile is selected in layers: a format/width/timing table, a
+conditional second table, and a configuration override. There is no evidence
+here of a single 10-bit enable switch. Selecting profile 122 alone does not
+establish source precision, chroma sampling, encoder completion or a clip.
+
+Caller and dispatch evidence
+The encoder vtable at 0x4403DCA0 has slot +0x58 = 0x4360E011 (Thumb).
+In activation-completion entry 0x43610C0C, instruction 0x43610D1E loads
+[vtable+0x58], and 0x43610D20 BLX r3 dispatches to 0x4360E010 for this class.
+Other virtual calls at 0x43610D0E (+0x5C) and 0x43610D18 (+0xB8) precede it.
+This is one confirmed caller path, not an exhaustive audit of indirect calls.
+
+At 0x4360E010, LDR.W r3,[r0,#0x4A8], SUBS #7, CMP #1 and BHI at
+0x4360E01E separate format codes 7/8 from the normal path. Those codes use
+command 7; the normal path sets r2=0x11 at 0x4360E064 and calls header builder
+0x4361055C at 0x4360E06E.
+
+The normal path first calls virtual slot +0xC4 (0x4360E054/0x4360E058).
+For vtable 0x4403DCA0 this points to 0x43AA0C08, whose LDRB.W at that address
+reads object+0x482. Its SUB/RSBS/ADC sequence returns 1 exactly when that byte
+equals 1. A nonzero result skips normal sequence construction. All 256 possible
+byte values were replayed. The field's product-level meaning remains unknown.
+
+Layer 1: sequence-row selection
+0x4360E07E BL 0x4360D2C4 builds the sequence payload. That helper reads:
+  0x4360D2CA LDRB [object+0x45A]   selector
+  0x4360D2D0 LDR  [object+0x4A8]   format code
+  0x4360D2D4 LDRH [object+0x47E]   width
+  0x4360D2D8 BL   0x4360CFB4      row selector
+The selector also reads object+0x114. At 0x4360D2F0 LSL.W r8,r8,#6 scales
+the selected row by 64. The original pointer word at 0x440B3094 contains
+0x43BE7AD0, the sequence-table base; 0x4360D2FA onward copies the row.
+
+For format code 6, alternate flag object+0x3C0=0, and private timing codes 0..6:
+  width 1920 -> rows 33,34,30,31,28,29,32
+  width 3840 -> rows 33,34,39,40,37,38,41
+Thus width alone is insufficient: timing codes 0/1 use rows 33/34 in both
+tested widths. Timing code 6 selects row 32 at 0x43BE82D0 for HD, versus
+row 41 at 0x43BE8510 for UHD. Their byte +0x0B is respectively 122 and 100.
+Their trailing bytes +0x3C/+0x3D also differ (1/1 versus 0/0); their complete
+meaning is not established by these decision-fragment tests.
+
+The width branch compares with 3840 exactly. A different width, including
+4096, does not establish a working DCI row. The timing codes' menu labels
+must still be recovered rather than inferred from their numerical order.
+
+At 0x4360D24E..0x4360D25A, nonzero object+0x3C0 instead invokes 0x4360CEF8
+using object+0x3C4. This alternate selection was not exercised in the 14-case
+matrix. Row decisions stop at 0x4360D260 before diagnostic logging; the harness
+reads the selected index from r4. These are not full-function return tests.
+
+Layer 2: conditional profile replacement
+0x4360D330/0x4360D334 obtains object+0x1A18. At 0x4360D33A, an LSL #3
+address calculation indexes 8-byte entries in table 0x43C31EA2.
+0x4360D346 LDRB [object+0x458], CMP #6, BNE 0x4360D484 selects the override
+when this byte is not 6. At 0x4360D484 LDRB r2,[r3,#2] reads the entry's
+profile, and 0x4360D48A STRB r2,[r4,#0x0B] writes it into the packet.
+Six original-instruction cases cover format bytes 1/6 and indices 0/19/30.
+For format 1 the tested replacements are 77/100/100; format 6 preserves the
+seeded profile at this branch. Other formats and all table meanings remain
+outside this small test matrix.
+
+Layer 3: configuration override
+At 0x4360E08C, configuration lookup 0x43A9CFFC receives key 0x00570004
+(original literal at 0x4360E180). Then:
+  0x4360E090 LDRB r3,[r0,#1]
+  0x4360E092 AND r3,r3,#0xF0
+  0x4360E096 CMP r3,#0x10
+  0x4360E09A CMP r3,#0x20
+  0x4360E0A0 MOVS r3,#0x4D       high nibble 1 -> 77
+  0x4360E0A4 MOVS r3,#0x64       high nibble 2 -> 100
+  0x4360E0A6 STRB.W r3,[sp,#0x13]
+The packet starts at sp+8, so the store targets packet+0x0B. Other high
+nibbles retain the current profile. Forty-eight cases cover all 16 nibbles
+with initial profiles 77, 100 and 122. This does not establish how that
+configuration key is set, whether its alternatives are menu-reachable, or
+whether it represents a license, debug setting or another policy.
+
+Profile-number terminology: 77 = H.264 Main, 100 = High, 110 = High 10,
+122 = High 4:2:2. Reference: FFmpeg's original public profile definitions,
+https://www.ffmpeg.org/doxygen/trunk/defs_8h_source.html (lines 126-132).
+The numerical mapping is separate from proof of encoded sample precision.
+
+Subsequent processing and distinctions
+Calls at 0x4360E0D4 (0x43AB7BFC), 0x4360E0DC (0x43AA1554) and
+0x4360E0EC (0x4360D5A8 for format 6) handle color/GOP-related fields in
+the reviewed pseudocode; no further packet+0x0B replacement was found there.
+0x4360E174 BL 0x43AA1D02 submits the constructed command.
+The helper at 0x43A72692 leaves command 0x11's 64-byte payload unchanged in
+three replay cases. It is an address-fixup helper, not the word-order converter.
+
+Do not confuse sequence byte +0x0B with byte +0x0B of the separate 56-byte
+initialization records selected by 0x4360D280 from table 0x43BE6918. Equal
+offsets in different command structures do not imply the same field.
+
+Upstream and additional functions to inspect
+1. 0x4360F4AC and copy helper 0x43AA10C2: trace the recording request into
+   object+0x428 and the writer of secondary-table index object+0x1A18.
+2. 0x43AA148E, virtual slot +0x198: the call at 0x4360F568 supplies the
+   value stored to object+0x114 at 0x4360F56A. Recover timing enum meanings.
+3. 0x4360CEF8 and writers of object+0x3C0/+0x3C4: alternate row policy.
+4. 0x43A9CFFC -> 0x43A9D0D4 and writers of key 0x00570004: establish
+   the profile override's origin and reachability.
+5. 0x4360D280 and table 0x43BE6918: reconcile initialization layout/mode
+   with the sequence and actual source buffers, rather than changing one byte.
+6. Retained downstream Beaune/SPU candidates 0x80036A18, 0x80036ECC,
+   0x80140DC0, 0x80142F28 and 0x8013E188: validation, sequence parsing,
+   depth/chroma setup and SPS generation. These are separate MIPS addresses;
+   this pass did not re-decompile or execute them.
+
+Artifacts and validation
+Analysis/encoding-profile-selection-recovered-20261205/ contains three fresh
+Ghidra exports. Helper/upstream JSON files retain earlier indexed pseudocode.
+Analysis/encoding-profile-selection-instructions-and-replay-20261205-v2.json
+contains original instruction bytes, execution addresses and all 327 passing
+bounded cases (14 + 256 + 48 + 6 + 3). Receipt SHA-256:
+106bf299f382ec53ece8a27239dee1cdcf83fb113d931a40c1363e7118dd36e5
+Its script digest matches Tools/probe_encoding_profile_selection.py.
+Reproduce with a new output path using Tools/run-arm-replay.sh under WSL.
+No camera was accessed; no firmware or device model was patched. These are
+selection/control tests, not an emulator recording or a validated RAM patch.

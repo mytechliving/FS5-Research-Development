@@ -8,6 +8,10 @@
 | A physical experimental firmware update was followed by a boot failure. The tested package departed from stock container constraints. | A failed physical trial and a plausible cause. A physical boot log or storage readback is needed to establish the failing boot stage. |
 | Passive USB and Multi Terminal checks failed to yield a boot log. | The tested external paths did not expose a verified FS5 console. |
 
+## Public emulator reproduction
+
+The public overlay was applied to a clean QEMU source checkout at the pinned revision and built for ARM system emulation. A separately supplied v4.03 logical backup extracted with the pinned fwtool revision produced the expected stock boot hashes and six validated application load entries. The fresh QEMU binary passed the stock shell smoke test, provisioned a new virtual NAND with a full 506,462,208-byte readback, and reached the stock application handoff with a nonblank 640 × 480 panel image. This smoke run did not verify the interactive UI or generate recorded video. [Reproduction commands](../emulator/README.md)
+
 ## Acceptance criteria for a recording claim
 
 1. Capture a clip from the tested firmware through the documented recording path and independently verify its origin.

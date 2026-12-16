@@ -1,6 +1,6 @@
 # Sony FS5 recording pipeline research
 
-Independent research on the Sony PXW-FS5. The primary goal is internal **3840 × 2160, 10-bit 4:2:2 XAVC recording to SD**. This repository contains research summaries and selected source tools. A working UHD 10-bit recording patch, a camera-produced sample, and a validated installer are still outstanding.
+Independent research on the Sony PXW-FS5. The primary goal is internal **3840 × 2160, 10-bit 4:2:2 XAVC recording to SD**. This repository contains the research archive, the QEMU emulator source, and offline analysis tools. A working UHD 10-bit recording patch, a camera-produced sample, and a validated installer are still outstanding.
 
 ## Current status
 
@@ -13,7 +13,11 @@ Independent research on the Sony PXW-FS5. The primary goal is internal **3840 ×
 
 [Sony stock recording specifications](https://www.sony.com/electronics/support/professional-camcorders-handheld-camcorders/pxw-fs5/software/mpengb00000075).
 
-See the [pipeline map](docs/recording-pipeline.md), [project outline](docs/project-outline.md), and [test status](docs/status.md).
+See the [research archive](docs/research/README.md), [working-status chronology](docs/research/working-status.txt), [pipeline map](docs/recording-pipeline.md), and [test status](docs/status.md).
+
+## Run the emulator
+
+The QEMU overlay builds on Linux or WSL. The guide covers the pinned source checkout, stock shell boot, virtual NAND provisioning, and camera application startup with your own FS5 files. [Emulator build and run guide](emulator/README.md)
 
 ## Source tools
 

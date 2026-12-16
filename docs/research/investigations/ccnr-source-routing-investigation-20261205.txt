@@ -1,0 +1,180 @@
+CCNR source modes, native initialization and route selection
+2026-12-05. Emulator/offline work only; no physical camera access.
+
+Outcome
+The selected CCNR producer's adjacent ImageParam mode fields do not provide
+a demonstrated compression or precision switch. The native initializer
+repopulates the compression flag from a source-format record and independently
+selects a processing route. These are control/data-flow findings, not a
+functioning uncompressed or 10-bit recording pipeline.
+
+Original AV-CAM SHA256:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+All native instruction windows were checked against that image during replay.
+No instructions or returns were replaced. RAM is read-only evidence; edits
+exist only in disposable Unicorn instances.
+
+Selected producer: 36 cases
+Tools/probe_ccnr_source_modes.py consumes the earlier producer receipts and
+their exact RAM/register pins. Twelve cases each cover retained HD and UHD
+lanes 0/1. The HD receipt predates the lane option and explicitly uses the
+original harness's lane 0. Saved emulator CCNR registers remain cross-run
+fixtures, not atomic or physical-camera register measurements.
+
+Original 4386A65C invokes 4386A5C4 with ImageParam+1B0 and byte+191. Its result
+is copied to the configuration-builder input+2C: mode0->0, mode1->byte191,
+mode2->2, mode3->3. Controlled values reach that input in all cases.
+No changes occur in the AC-byte basic table, 34-byte pitch table or 68-byte
+buffer request. An independent address control changes only request word13.
+Byte190 is not read in this prefix. Stock repeats match and stock outputs
+match the earlier independently saved receipts. Twelve hardware readbacks
+occur per case; no hardware writes occur. Execution stops at 436FAB48 entry,
+before buffer submission, allocation, DMA or completion.
+
+Geometry selects format13 for this retained HD state (1920x540), and format0
+or17 for UHD (3840x2160, lane0 or1). Both calls to 43B1C04A return0 with the
+expected format. Do not describe this HD retained state as 1920x1080.
+Distinct executed windows: HD3699, UHD lane0 3905, lane1 3901.
+Receipts: ccnr-source-mode-{hd,uhd-lane0,uhd-lane1}-replay-20261205.json.
+
+Important separation of the two mode inputs
+The state consumed by 439089C4/436FB10C is 43F6F78C. It is populated from
+configuration+0C, produced from ImageParam+1B4, not the +1B0/+191 converter.
+The latter populates 43F6F798 through configuration+2C. The replay call name
+"mode_store" must not be interpreted as proving those are the same field.
+436FB10C takes its second argument as a pointer to the mode word. No semantic
+label such as compression, bit depth, field order or noise reduction has been
+established for these mode enums.
+
+Native initializer: 18 cases
+Tools/probe_ccnr_route_initializer.py executes all of 43856050 against private
+ImageParam copies, using retained HD and UHD global state. Nine cases per
+state: stock, diagnostic values1..6, incoming byte190 cleared, stock repeat.
+All return normally; no syscall or MMIO access occurs. Original diagnostic
+byte43F03DA4 is0 in both captures. Values1..6 cause ImageParam+D8C routes0..5.
+Only destination byteD8C differs from each state's stock result. This is the
+existing firmware's diagnostic override behavior, not a live patch recipe.
+
+Both stock states initialize route4. The source-table pointer is43F031E4.
+HD selects record43F032B4, unit294, byte190=1, byte191=1, geometry1920x540,
+mode1B0=1, mode1B4=0, selectorC84=1.
+UHD selects record43F0326C, unit2D9, byte190=1, byte191=0, geometry3840x2160,
+mode1B0=3, mode1B4=0, selectorC84=2.
+Original43B53258 copies record+10 to ImageParam+18C, record+14 to byte190,
+record+15 to byte191; the flag store is43B53276. Thus clearing the destination
+flag before initialization is overwritten in both retained states. All eleven
+documented record-copy ranges are independently checked by the audit.
+The geometry at+19E comes from record+0A; do not infer pixel packing from it.
+Distinct windows: HD806, UHD797.
+Receipts: ccnr-route-initializer-{hd,uhd}-20261205.json.
+
+Caller routing: static evidence, not full execution
+Retained functions43862810,438645E4,43866414 and43867F58 switch on ImageParam
++D8C. Case0 prepares4386AEBC's resize path with output compression at+6CC
+derived from byte190, then skips4386A65C. Cases1..4 prepare intermediate
+requests and subsequently call4386A65C; some also invoke4386B0BC/4386B288.
+The native alternate helper derives input compression+69C from byte188 and
+calls437DED04. No full caller/alternate-helper replay or successful route0
+frame transfer is claimed here. The meaning and supported use of route5
+require separate investigation; do not treat all diagnostic choices as valid
+recording configurations. Source unit sizing and ownership remain separate.
+
+Audit and failures
+Tools/audit_ccnr_source_routing.py checks54 cases,4874 distinct original
+instruction windows, native converter/builder propagation, geometry outputs,
+table/request controls and initializer record copies. Final audit PASS:
+ccnr-source-routing-audit-20261205.json. Three intentionally altered receipts
+(format, instruction bytes, route) are rejected.
+The first mode harness attempt stopped before execution because the legacy HD
+receipt lacks a lane key; the corrected harness documents lane0 explicitly.
+The first audit's format negative control edited an unused field on the
+configuration-builder event. It failed its own rejection check; correction
+selects the actual geometry-selector event by name. Neither failure is a
+firmware failure or a claimed passing result.
+
+Full-QEMU observer
+build_camcore_trace_plugin.py now accepts an explicit JSON site list; its
+default CamCore sites are unchanged. The read-only plugin validates original
+64-byte code windows and logs source/route fields at explicitly named yc_
+entries. No QEMU hardware model, firmware, registers or codec results are
+changed by this observer. Build: ccnr-producer-observer-20261205/build.json.
+Plugin SHA878160a8915b4d84e49e0ce9c404fb16f202f5bdaa9490c3d77ac6a62e4a1167.
+
+The initial no-setup startup/8-second-standby trial closes cleanly, QEMU and
+camui exit0. There are38200 verified original memset calls (first1000 logged)
+and no translations/attempts/hits for the four YC sites. This bounded absence
+does not validate or exclude a route. No Record or Beaune peer is enabled.
+Receipt: ccnr-producer-qemu-startup-20261205/result.json. The reused harness
+retains a generic CamCore kind label; its pinned five-site build defines the
+actual YC observation scope. Trace SHA:
+b0e1b999edcea8257a7719f2c8064ec393d5bf54ecb1f261bd4de41eca28a348.
+The seven-Select follow-up ccnr-producer-qemu-setup-20261205 observes69 native
+initializer and source-record calls, all destination43F56CB4 with record
+43F032B4 and route4. No producer entry is observed; its last saved display
+still shows the clock screen. Observer audit PASS does not imply UI completion.
+
+The extended ccnr-producer-qemu-setup-20261205-v2 uses nine Select presses
+with five seconds between presses. Its final image shows XAVC1080/60i50,
+the existing synthetic preview and E:61:44. It observes127 initializer and
+record-copy calls,111 resize-producer and110 CCNR-producer calls. All producer
+snapshots retain unit294, compression1, route4. The five destination objects
+rotate:43F56CB4,43F57B44,43F589D4,43F59864,43F5A6F4 (strideE90). Thus
+43F589D4 is one member, not the sole live initialization object. The existing
+snapshot-based replays still execute the selected retained object as stated.
+The observer checks200301 original memset calls (first1000 logged), and all
+five sites have zero bad text/register checks. QEMU and camui exit0 and all
+saved image/log/trace digests pass Tools/audit_ccnr_qemu_observer.py.
+Trace SHA138addee068806cadd7d1a480acb6bdb989118e63160328e3789d78e3225c08c.
+This is native running-application producer evidence without a Beaune peer;
+it is not encoding or calibrated image computation. No Record was pressed.
+
+One-byte diagnostic route override in full QEMU
+Tools/patch_emulated_ccnr_route.py is a disposable-emulator helper, not a
+camera patch installer. It pauses the owned guest through private QMP,
+resolves GOT slot440B0908 through captured ARM page descriptors, checks
+the diagnostic object43F03D68 and original text, and writes one data byte:
+virtual43F03DA4/physical83F03DA4 from0 to1 (request route0). It verifies
+16 neighboring bytes remain unchanged and192 original code bytes still
+match, then resumes. The original firmware performs the resulting routing.
+The first attempt, ccnr-producer-qemu-route0-20261205, rejected an unsupported
+supersection before any write, resumed, and closed cleanly. V2 handles32-bit
+ARM supersections, verifies all16 descriptors, and rejects extended physical
+addresses. The independent audit recomputes every recorded translation.
+
+ccnr-producer-qemu-route0-20261205-v2 closes cleanly and passes its audit.
+It records133 initializer/source-record calls,117 resize-producer calls,
+and zero CCNR translations/attempts/calls. Every resize entry has route0.
+Source-record entries still show route4 because that copy precedes the
+diagnostic override within initialization; they do not contradict the later
+route0 producer snapshots. All five rotating ImageParam objects participate.
+193643 original memset calls pass the text check (first1000 logged).
+The final screen shows HD60i, black image and E:61:44. No native image-output
+or successful recording claim follows from this route change.
+Trace SHAa9cbdacecb888d43e293745491a9b117f38f4854e9761b2364e88d07aedb393d.
+Successful helper SHA5e552ebf92dd102947687ee13016fb88f327d3c82d026c0adaf8f86159c963b3.
+
+Comparison ccnr-producer-qemu-route-comparison-20261205.json checks the two
+fresh-boot traces: stock route4 executes both helpers; diagnostic route0
+executes only resize. Both retain input unit184=297/flag188=1 and output
+unit18C=294/flag190=1. Hence bypassing CCNR does not itself remove compressed
+YC processing. The address samples are not an allocation/ownership witness.
+Both use the same QEMU binary; no hardware model was changed. The observer
+remains read-only while the explicitly recorded harness edit changes data.
+
+Reproduction from workspace root
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/probe_ccnr_source_modes.py --baseline Analysis/ccnr-producer-format-controls-20261204.json --output NEW-HDc.json
+For UHD, use the existing ccnr-uhd-producer-lane0/1-controls receipts.
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/probe_ccnr_route_initializer.py --baseline Analysis/ccnr-uhd-producer-lane0-controls-20261204.json --output NEW-init.json
+python Tools/audit_ccnr_source_routing.py --output NEW-audit.json
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/build_camcore_trace_plugin.py --output NEW-observer --sites Analysis/ccnr-producer-observer-sites-20261205.json
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --output NEW-trial --observer NEW-observer --setup-selects 9 --setup-delay 5
+For the one-byte emulator diagnostic, append --route-override 0.
+All output paths must be fresh. The audit intentionally targets the retained
+named receipts; change its inputs explicitly if auditing a reproduction.
+
+Next boundary
+Trace the route0 source-table fields through437DED04's actual SRC request and
+buffer ownership. A changed route or flag alone is not an uncompressed frame,
+and an uncompressed frame alone does not establish 10-bit4:2:2 precision.
+CCNR/SRC compressed-pixel processing and Beaune codec hardware remain missing.
+No native4K10-bit sample, validated feature RAM patch or installer exists.

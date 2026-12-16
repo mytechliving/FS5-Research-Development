@@ -1,0 +1,549 @@
+SDF debug monitor as a candidate compressed-YC calibration path
+2026-12-05; ongoing investigation, not a camera installation procedure.
+
+Outcome
+Original Sony command transport reaches SDF in full QEMU. The resize parser,
+class selection and compression fields are independently verified offline.
+Native resize Exec runs in disposable QEMU. Stock timer completion leaves both
+buffers unchanged. An opt-in uncompressed identity model now copies bytes
+through the native path; this is not calibrated ASIC output.
+No verified pixel conversion, encoded output or physical
+camera SDF test has been performed. A matched compressed/uncompressed sample
+remains the intended next output. The 4K10bit recording goal is open. Later
+dated findings below supersede the early transport and header hypotheses.
+
+Evidence identity
+AV-CAM: 50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+Emulator RAM: 5da2d701034b1f006f4871a263153e6f934ff4153e0f6747d7f6198615cba965
+Retained camera RAM: 1bf5f2f5a88f2f8b6cbc130553c7abac5edba2276b82055388ff68fe47f02712
+ARM replay library: bbbe274bd7163d37fbf30cc3d294f3070160c96c6ea4e2fe98e24b4201792212
+This is the isolated Thumb IT-state fix documented in resize-unicorn-it-fix-20261205.txt.
+
+Transport trial (closed)
+FS5 Emulator/logs/camera-session-20261205T062325Z-bscs8p85
+Stock application; no Beaune endpoint, SD card or Record request. NAND snapshot.
+DebugMonitor435A490C registered SDF table44069058 at slot24; OSAL ID00BE6098.
+The ID and slot are observations of this boot, not fixed protocol constants.
+The earlier retained emulator and camera snapshots placed SDF at slots15/26.
+
+testcmd.elf prepended0100000040000000 to '*sdf', so the text parser did not
+select SDF. sndcmd.elf byte arguments delivered '*sdf\0' directly and changed
+scope mc->sdf. A subsequent help message left argc1 and retained argv 'help'.
+Then '*mc\0' restored slot0/mc. Full-QEMU help text went to uncaptured UART0;
+the offline original parser separately captures the actual help text.
+Six serial prefixes and all observed raw regions have verified SHA256 values.
+Eight debug-object pointers stayed NULL; the first IO object stayed unchanged.
+No Init, allocation or Exec was sent. QEMU/camui exited0, cleanup_complete=true.
+Audit: sdf-debug-progress-audit-20261205.json.
+
+Offline native parser and identity evidence
+Original DebugMonitor whitespace tokenizer and string comparisons executed on
+both retained RAM images. The output routine435A4828 was an explicit text sink.
+CLI tests stop before registered callbacks. Setup tests execute original Init,
+API selection and header parsing, stopping at4366B7C0 before unit allocation.
+The eight debug objects were initially uninitialized, so Init did not release
+existing handles. This precondition must be rechecked in any future live boot.
+
+API3 and9 resolve to ApiResizeRotate, objects43EB8EFC/43EB9198,
+vtable4403F8B8, RTTI4406913C. Recording variants501/502 resolve to
+ApiResizeRotateRec, objects43EBAAB8/43EBAD54, vtable4403F948.
+API103 is ImageMix, NOT resize. The earlier no-pin setup controls are only
+ImageMix parser controls. Its initial identity probe incorrectly expected a
+second instance; v1 failure is retained, v2 passes12 identities/4 rejections.
+The debug IO parser dispatches ordinary resize with ApiIOSetCmd3.
+
+Resize IO object43EBE5C0, vtable440411C0, uses builder43679A24.
+The 27 SetPrm stages are:
+0 header; 1/2 input/output pin flags; 3 input property; 4 input unit+offset;
+5 input geometry (12 halfwords); 6 input format (8 bytes+halfword);
+7 input attachment (6 bytes); 8 clip flag; 9..12 clip rectangle;
+13 rotation; 14 background flag; 15 background3bytes;
+16 output property; 17 output unit+offset; 18 output geometry;
+19 output format; 20 output attachment; 21 clip misc;
+22 uint; 23..26 four halfwords.
+Last stage creates input/output SSYC handles and marks the object active.
+The stage meanings after21 still require stronger field naming evidence.
+Distinctive header fixtures in the current setup tests are NOT valid requests.
+
+Compression controls
+Original4366B4F4 writes the nine format arguments to SSYC image-info+2C..35.
+The FOURTH argument is byte+2F. In ApiResizeRotate input it is object+F3;
+in output it is object+13F. Original bounded fragments4364E8CE..E8DC and
+4364E9BC..E9CA call43AC5822 and write normalized record+64. Value1 maps1;
+all other byte values map0. Original436774A4 preserves these values for a
+driver parameter. All256 input and256 output byte cases pass. This proves
+the isolated field transform, not SSYC delivery or a complete API invocation.
+It does not establish sample bit depth or the exact compressed pixel format.
+Report: sdf-resize-native-unit-compression-contract-20261205.json.
+
+Buffer ownership findings still being completed
+4366B7C0 accepts the last two arguments as selector/offset. Original4365C4B0
+maps58 selectors to memory-manager unit types; three invalid controls return
+1000. Acceptance is not allocation or proof of pool availability.
+4366B75C reuses an already tracked type, except selector1/type000E0B00.
+Otherwise4365D7C8 requests a new allocation with size0/flags0, tracks its
+returned handle, and records the supplied offset. Input/output of the SAME
+type would reuse that handle; independent extents must not be assumed.
+4366BA18 builds SSYC metadata through allocation/setters and a further
+acquire/release sequence. The lifecycle and partial-error behavior need
+validation before a full calibration request is sent to hardware.
+Exec4364FA58 sends active objects, waits for TWO replies with an unbounded
+wait, then cleans up. Incomplete commands cannot be treated as a bounded
+hardware experiment simply because host-side transport has a timeout.
+
+Full-QEMU construction result and transport limitation (later same day)
+Native independent DMM replay admits5 of58 selectors in each retained RAM:
+selector1/E0B00=2048bytes;4/50B0B=4147200;5/50B0C=38912;
+37/257=38912;56/294=1037312. All new handles were released through original
+code. These isolated admissions do not alone prove simultaneous capacity.
+Reports: sdf-debug-dmm-pool-admission-{camera,emulator}-20261205.json.
+
+Closed trial sdf-qemu-allocation-lifecycle-20261205-v9-vpool executes the
+entire27-stage builder in original QEMU firmware. Input handle043F/type50B0B
+owns A6C00000/4147200; output0446/type294 owns A7000000/1037312. SSYC0447
+and0448 own87903800/87904000,2048bytes each, and reference the corresponding
+image handle. Geometry256x64, compression0/1, distinct nonoverlapping extents.
+The original Init path clears all tracked objects and alloc/open/rdv of the
+same four generations; original *mc restores scope. No Exec or Record.
+All32 client exits0.33 serial prefixes/raw-region digests verify against the
+closed session camera-session-20261205T130420Z-d0k43b0a. QEMU/camui exit0,
+cleanup_complete=true. Audit: sdf-qemu-construction-cleanup-audit-20261205.json.
+
+The trial has a deliberately separate transport limitation: command strings
+are zero-padded AFTER their null terminator to at least32bytes, forcing the
+original variable pool. All32 command messages remain outstanding. Only DMM
+cleanup, not command-resource conservation, is established. This is not a
+camera deployment procedure and not a correction of the short-message fault.
+
+Unpadded trials v3/v5/v6/v8 stopped before completing setup. v4 also hit a
+host DrvFS ENODATA read error, subsequently avoided by a Linux temporary log.
+v5 native kernel unwind places sndcmd in osal_valloc_msg_wait -> allocation
+helper -> alloc_fblock -> schedule. v8 paused QEMU before its complete1GiB
+capture: SHA00e2e4ccf8c7807903e53d1296d252d87bf1fab2aaa1830fa24f51eb72203764.
+OSAL module matches19,516 nonrelocated text bytes. The original queue lookup
+runs23 instruction windows. Debug queue flags08,27 outstanding messages,
+sync callback NULL. Fixed pool3F05ACEC has free_head0 but counter172640.
+v8 stage11 and23 reuse payload40B4000C while outstanding count increases.
+The later trace and original-store controls below establish the corruption's
+cause; this was a diagnostic command-encoding defect, not resize processing.
+
+Original queue dispatch2AAC nonbroadcast path transfers the message reference
+to the callback and does not free it. __default_cb2280 calls435A490D then
+returns0; DebugMonitor has no incoming-message free in its retained body.
+The supplied BIONZ project E1909 independently describes this ownership for
+its different ILCE-6400 module. Its addresses and fixtures are not FS5 proof.
+osal_snd_sync_msg3BB8 requires queue+18; the v7 --sync trial returns255 on its
+first command because no synchronous handler is installed. It is not a fix.
+
+Observer capture fix: run.py now accepts opt-in FS5_QEMU_OBSERVER_CONTROL=1
+with the existing observer mode, creating observer-qmp separately from the
+QMP connection held by camui. Earlier v6/v7 attempts on camui's socket timed
+out and produced no paused capture. v8 successfully stops, observes, saves
+RAM, resumes and cleans up. Guest memory/instructions are not patched.
+
+Command encoder correction and integrated control
+Stock libtestcmd SHA96152bfb4285a0a899ee334723a9a0403d48e7e163efd0be948b62581c43d8c9.
+Numeric parser14A8 returns byte/word/dword widths1/2/4 and masksFF/FFFF/FFFFFFFF.
+Writer15FC always uses STR.W at165E, writing4bytes. Caller1690 advances by the
+returned width. Thus19-byte 'SetPrm 0 0 0 0 0 0\0', assembled from b: tokens,
+writes two bytes past the fixed allocation's20-byte payload capacity.
+12 bounded original AND/STR controls reproduce this exact overwrite; complete
+d: words stay within their requested allocation. This probe does not replace
+libc or claim a full parser replay. Report:testcmd-original-numeric-store-controls-20261205.json.
+
+Read-only QEMU plugin traces all original fixed-pool pop/return/free sites,
+init/empty branches, and DebugMonitor entry. v11 byte trial shows next pointer
+7E4C7C40 becoming7E4C0000 immediately after the adjacent19-byte debug message.
+The latter block was allocated earlier with no observed free, and is allocated
+again.13 debug callbacks precede the stall;341 empty-pool entries. Paused RAM
+and complete22,623,086byte trace are retained. v10 observer launch failed before
+guest execution because its wrapper also instrumented the separate NAND boot;
+the wrapper now selects the application boot's qtest argument. No failed launch
+is counted as firmware evidence.
+
+Corrected v12 uses complete d: words and only rounds payload length to4bytes,
+with minimum-payload0. All27 stages and4 DMM releases pass again.32 callbacks,
+11,514 fixed-pool pops/returns,9,625 frees, no duplicate allocation, and no
+empty-pool events. Final head7E4C7E60, waiter0, counter172480. Full trace
+25,662,501bytes SHAa52a3c3bd5da8d77df977858406d0187bf7ded8a8db21b7f47436905b63ba3a7.
+Audit:sdf-debug-command-overrun-audit-20261205.json; construction audit:
+sdf-qemu-word-command-cleanup-audit-20261205.json. Both sessions closed cleanly.
+The encoding correction does NOT release messages: all32 remain outstanding.
+
+Header labels recovered from original PIC literals43663F94..3FB8:
+CATE ID, MSG ID, MSG LEN, VERSION, CMD ID, REQUEST ID, ACK CATE ID,
+ACK MSG ID, CMP CATE ID, CMP MSG ID. Serializer4367950C copies the0x60byte
+IO request including this header; it only checks length/container state here.
+Prepare4366ADE8 selects destination0056000F and reply005600FE. It does not
+rewrite category/message IDs. Receive43AD13B2 uses timeoutFFFFFFFF. The
+complete wait43AD1058 can receive one, two or three replies depending on
+request pin flags; the earlier description of an unconditional two-reply wait
+was incomplete. Exact entries recovered in a read-only Ghidra project.
+
+Next steps
+1. Correct debug message ownership; inspect the intended command delivery and
+   release procedure before using this diagnostic as a persistent client.
+2. Validate request header fields and rejected allocation/format cases. The
+   all-zero construction header has not been accepted by the resize engine.
+3. Only after those contracts hold, test one hardware resize request with
+   retained input/output ownership and known scene data. Decode precision
+   and compression from that matched pair, then implement the emulator's
+   actual pixel backend. Synthetic completion or padded10-bit headers cannot
+   substitute for this evidence.
+
+Native wire routing follow-up (2026-12-05)
+The structures initialized at4364EC84+38/+70 are DataflowInfraPin instances,
+not message filters. RTTI4406058C names16DataflowInfraPin. Constructor435A2D80
+replays28 original instruction windows and matches both unconfigured pins on
+resize instance43EB9198 exactly. Instance43EB8EFC's input pin is already
+connected in retained RAM; comparing that to constructor state failed in the
+first probe, as expected from the newly identified runtime fields. The failed
+report is retained; corrected comparison is sdf-native-dataflow-pins-20261205-v2.json.
+
+Retained analyzer43EB3CD8/vtable44040110 is SdfMsgAnalyzerPbRcv with destination
+0056000F. Recording analyzer43EB3E08/vtable44040170 uses00560013. This corrects
+the first probe's assumption that the ordinary debug route was the recording
+analyzer. No original instruction ran in that rejected setup.
+
+sdf-native-wire-dispatch-20261205-v3.json passes13 controls /631 original
+instruction windows using the pinned ARM replay library. Four category cases:
+0 andFFFF return80000000;1000 enters infrastructure dispatch;2000 enters API
+dispatch43AC64D4. The category2000/message3 fixture then follows original
+selection to available resize43EB9198, stopping at ACK builder43664358 before
+send. Native relay4365F3E0 builds a232-byte request behind a28-byte prefix,
+targets00560010, and preserves external command offset8 as internal offset24.
+Its complete container payload matches the independently assembled expectation.
+The probe stops at435A379C; no OSAL send occurs.
+
+Original command gate43ABD1EE sends command IDs0,1,2,6,8,FFFF to reply handler
+4366462C with status2. Only7 reaches43AC10FA, the resize-processing wrapper.
+This is routing proof, not accepted geometry, pixels or hardware completion.
+ACK/CMP IDs in these fixtures are distinct echoed values, not a claim of
+standard firmware IDs. Diagnostics43A71B9C/4364ABF8/4364AC6C are recorded sinks;
+native copies, selection decisions and return values are not replaced.
+
+Original43ADCB32 returns debug object+E4 for API3. Thus wait43AD1058 tests
+request pin flags at request+14/+15, not returned reply flags. With both zero,
+the successful path receives ACK then completion. Each receive usesFFFFFFFF
+timeout, so a missing completion must be bounded outside the disposable guest.
+
+Closed routed QEMU execution and empty-output control
+v13: camera-session-20261205T142254Z-nqncddrd. Native debug Exec reaches
+ordinary resize43EB8EFC, command gate43ABD1EE, wrapper43AC10FA, backend4364E6B4,
+and driver43AC4E12. ACK8001/length16 and completion8002/length24 carry status0.
+Completion names SSYC0448, matching the output metadata allocation. The trace
+is25,561,579bytes SHAe53d5323c6274fb81aa1493427407d81c4f3bb4d47dae9bd6710dfaa9ca71f85.
+11,468 pool pops/returns;9,574 frees; no duplicate pop/empty event. Both guests
+exit0 with cleanup_complete. All4 DMM handles are released by observation;
+33 debug messages remain outstanding.34 raw-region/serial prefixes verify.
+
+v14: camera-session-20261205T142857Z-kby0cjlj repeats the route with explicit
+raw emulator buffer fixtures. Only currently owned image extents are written:
+inputA6C00000 size4,147,200, repeating bytes00..FF; outputA7000000 size1,037,312,
+allA5. Every fixture write is read back before Exec. These are raw controls,
+not claimed 10-bit pixels. After native Exec, both entire buffers are unchanged.
+InputSHA038f0ff99818191800f44830f4a900df5feef8209f5c53e6f2b7631ffeb175cd;
+outputSHA1251033ce21ce1da9e0810d1fdc5ad1e32cf401df5a6f28ac4cb34102a9527c6.
+Post-Exec reads occur after native handle release; generations still match.
+Native ACK/completion again both report0. AIF trace:
+F3881000 ch3 addr27000000 size100; ch0 addr26C00000 size200; mask9 done.
+The complete source/output comparison shows no changed bytes.
+Trace25,515,542bytes SHA7f2033f02eb0de4ebc776bc2f2100f323be0f0ac5ed27191707c11a6a9f867bf.
+11,449 pool pops/returns;9,555 frees; no duplicate/empty event; both guests0.
+Audits: sdf-qemu-native-execution-audit-20261205-v13/v14.json and corresponding
+sdf-qemu-execution-cleanup-audit-20261205-v13/v14.json. Both audits explicitly
+set pixel_processing_verified=false, encoded_sample=false, goal_achieved=false.
+
+The inspected QEMU cxd90014_aif.c timer calls aif_complete, which can assert
+status/IRQ independently of a calibrated pixel implementation. Its optional
+m2m copier targets an inferred8-bit packed format; it is not YC compression
+calibration. Existing sony_fs5_rc_stream.inc is opt-in, stops at pending commands,
+and explicitly has no pixel consumer. The closed v15 comparison enables its
+existing linked/paced MDMA properties and RC receiver for the same request.
+Session camera-session-20261205T143108Z-3ef5ao89 exits cleanly, success replies
+and AIF starts/done match v14, and both full buffers remain unchanged with the
+same digests. Trace25,941,990bytes SHA12a4e251ada966f934dbc77ae3f94ee27d7c6ffd611200d904deee9c8a535daf.
+11,625 pool pops/returns,9,731 frees,33 DebugMonitor references outstanding;
+no duplicate or empty event. Native execution and lifecycle audits pass.
+Receiver QOM counters were captured only on failure paths, so these results
+do not establish its command count. The small geometry selects WrapRcrtResize
+(RTTI/vtable440406B0). Native43AC9020 submits through43963D1C/43965960, then
+waits eventC00 for bit400. Its completion does not establish pixel movement.
+Selected original pseudocode: sdf-rcrt-direct-wrapper-20261205.json and
+sdf-rcrt-native-submit-20261205.json. Continue with native direct-job tracing.
+
+Direct-job trace, v16/v17 (closed, 2026-12-05)
+v16: camera-session-20261205T143842Z-ipag7ozk, traceSHA
+97781789f58f32e1e0146121b448da7c255e47ad9645646d82b2090f681404c0.
+v17: camera-session-20261205T144141Z-h7ymrzrl, traceSHA
+246d8c26b9ae47c9b4138b276e0e386020c265533f5ff6f810967e5fba65dd90.
+Both native execution, cleanup, and direct-job audits pass. Both produce the
+same77 CPU RC0 stores. Native boundaries43AC8FE8/43AC9020/43963D1C/43965960/
+43B9FD6E/43B9E64A/43B9F6FE/4396D748 each execute once, in order. Compiled
+compression fields+50=0/+9C=1 match normalized input/output records+64.
+Input AIF0 bus26C00000,512bytes x64rows,footprint32768,capacity4147200.
+Output AIF3 bus27000000,256bytes x64rows,footprint16384,capacity1037312.
+Output starts at CPU store66; input starts at68. PIG/resize registers are
+written directly, with no CPU stores to the queued command window. Receiver
+request/command/consumed/word counters and fault/wait state are all0 before
+and after Exec. All input/output bytes remain unchanged. This is a direct
+small-job path; the queued RC stream is not exercised by this request.
+
+v16 restricted observer RAM reads below80000000 and missed the native program
+at8A1A2980. v17 fixes the RAM read range, captures its9000-byte program and
+verifies original instruction bytes before attaching each CPU-store callback.
+ProgramSHA83cbad363f5338ff00e5255ba96edca0f4becab7b80998f7a0610299f87c5186.
+The observer never reads MMIO; its store values come from the CPU transaction.
+These buffer-size and compression-code observations do not identify bit depth
+or a pixel packing algorithm. AIF timer completion remains empty.
+
+Scoped sender cleanup candidate (2026-12-05, emulator only)
+Original libtestcmd SHA96152bfb4285a0a899ee334723a9a0403d48e7e163efd0be948b62581c43d8c9.
+At+1156, BEQ1166 skips the existing free call after asynchronous success.
+A private copy substitutes NOP00BF for06D0; all other bytes match. CandidateSHA
+ecb14a18d75b8677ca8bb652030621edf51b3d36a3365199b973d79a5d25089d.
+Eight native cleanup-tail controls pass with explicit send-status fixtures and
+recorded free/readback callees. This is deliberately restricted to the verified
+single inline DebugMonitor callback; normal asynchronous receivers own/free
+their messages and cannot use this behavior.
+
+QEMU v18/v19 both stop before any DebugMonitor command. v18 bulk serial staging
+loses terminal framing. v19 paced staging reveals printf is not a shell builtin
+or PATH command in the guest. The harness now uses /bin/busybox printf, waits
+for each96-byte append, and checks the complete guest file MD5 against the
+SHA-verified host candidate. Both failed guests close cleanly with unchanged
+debug state; failure reports are retained. v20 tests this corrected staging.
+The user's latest direction is to continue all work in the emulator.
+
+Sender follow-through: v20 also stops before any diagnostic because printf
+is not a compiled BusyBox applet. Substring hits had matched libc symbol names;
+the actual applet table contains echo/md5sum. The corrected transfer first
+checks echo -ne octal/NUL behavior against a three-byte A-NUL-B fixture, then
+paces each96-byte append and verifies the entire private library MD5.
+v21 verifies the complete file and executes one *sdf command. Native callback
+return435A4B0C precedes free3F056534 for the matching payload40B4776C,refcount1.
+The queue is empty. The next guard rejects expected mutable fields: queue+10
+retains its former tail after dequeue clears+0C; callback+10 records current
+task+104 through original module2B50..2B60. These fields are now excluded from
+identity comparisons; flags/refcount/head/callback pointers remain checked.
+
+Closed v22: camera-session-20261205T145950Z-jge3lgob. All27 construction stages,
+one Exec, original cleanup and32 extra SDF/mc pairs complete:97 commands.
+All97 original callbacks return to3F0552B0 before exactly one matching native
+free with refcount1 in the same sndcmd task context. Outstanding count0; no
+duplicate allocation or empty pool event. All4 DMM handles release and scope
+returns to mc.34 saved raw-region/serial prefixes verify. Guest QEMU/camui0,
+cleanup_complete=true. Trace72,248,750bytes SHA
+0b41bf21e82d57b3f52674800b110b9796d64afc5d7765155ca25d4b0a051c3b.
+14,790 fixed-pool allocations,12,924 fixed-pool frees,63,074 message-free calls
+across the whole boot/trial. Native ACK/CMP still0; full source/output fixtures
+remain unchanged. The helper fixes diagnostic message ownership only.
+Audits: sdf-debug-sender-cleanup-audit-20261205-v22.json,
+sdf-qemu-native-execution-audit-20261205-v22.json and
+sdf-qemu-execution-cleanup-audit-20261205-v22.json.
+
+Shared RC direct-register interface
+Captured small-job virtual target43B9FD18 calls43B9FB20. That routine has a
+30-word branch, but captured state kind10217 has bit1 set, selecting4396F744
+and the existing28-word/112-byte command. The first map report incorrectly
+labeled the unused branch's stride120; an explicit correction accompanies it.
+The v2 map verifies all three native entries and51 ordered RC0 stores against
+the v17 CPU trace. Two additional replay writes atF3402108/F340210C fall outside
+the observer's RC0 scope and are retained without a native-match claim.
+28 command-word complements and2 trailing-word negative controls pass. Native
+execution stops before43B9F076, with no lock/start/IRQ or pixel replacement.
+The small diagnostic and recording paths therefore share this command layout,
+despite using different AIF input channels in the captured configurations.
+
+Uncompressed route and identity backend
+
+v23 changes only output compression1->0 with the input remaining0. The
+firmware chooses kind80119 at F30A1000 instead of kind10217 at F3881000.
+The old RC0-only observer records no stores for that job, so its direct-job
+audit fails. This is an observer coverage limit, not evidence of no execution.
+v24 adds the eight known resize engine windows to the read-only observer.
+It captures85 CPU stores including ten before Exec. Native input ch0 and
+output ch1 both transfer512bytes x64rows with zero gap. Whole buffers remain
+unchanged under the original timer model. Both allocations fit32768bytes.
+
+Original virtual dispatcher43B9FD18 ->43B9FB20 now takes its120-byte command
+branch (hardware-kind bit1 clear). Replay matches50 ordered native engine
+stores, checks501 original instruction windows, and passes30 command-word
+complements plus two trailing negative controls. The RC10217 case continues
+to use112-byte commands. Do not apply one stride indiscriminately to both.
+Reports: sdf-uncompressed-engine-audit-20261205-v24.json and
+sdf-uncompressed-native-registers-20261205-v24.json.
+
+Experimental QEMU identity mode is off at reset and explicitly armed through
+QOM on idle F30A1000 after boot. It requires the captured1:1 scaler fields,
+zero phase/crop/outer loops, the formatter bypass, two matching rectangular
+AIF channels and disjoint DDR ranges. The transfer's byte-preserving meaning
+is an explicit model assumption, independent of sample packing or bit depth.
+Unknown operations leave the job pending without writes or success status.
+Both channels must be ready; the read/copy precedes status bits and IRQ.
+
+Six qtest groups pass with ten invalid-operation/range controls. The initial
+reset tests exited because the launcher supplied -no-reboot; removing that
+flag in these fixtures resolved the failure. All17 discovered RC/MDMA pacing
+regressions pass. The previous QEMU executable is preserved alongside the
+new build. Analysis/qemu-identity-backend-build-20261205.json pins source,
+include and executable; qemu-identity-qtest-results-20261205.json records tests.
+
+Closed native v25 (camera-session-20261205T152411Z-oz312gqv) uses a SHAKE256
+fixture to distinguish source positions. Exactly32768bytes reach the output;
+the remaining1004544bytes retain A5 and the whole4147200-byte source is intact.
+The new output SHA is af75a79a8bc0e3876af44dfdc0b46f995fd620475b9c0e240d3661c302a48c2d.
+Native ACK/CMP status0; all33 callbacks return before matching message frees;
+zero outstanding messages; all4 DMM handles released; scope restored to mc.
+All34 serial-prefix/raw-region checks pass. QEMU and camui exit0, cleanup true.
+Trace SHA8a4d13e61495b6e44cf582d8a5f4b40466e9a5bcb1c4a552b96a9d4d52bb7890.
+Four audits: sdf-identity-{engine,execution,sender,lifecycle}-audit-20261205-v25.json.
+The post-Exec byte reads follow release with matching handle generations.
+This is neither compressed-YC calibration nor an encoded clip.
+
+Original parameter compiler
+
+probe_sdf_format_compiler.py replays43662784 with the captured normalized
+input/output records. It executes366 original instruction windows without
+external function replacements and matches all152 bytes written to the native
+200-byte compiled record. The48 unwritten bytes stay poisoned in replay.
+Thirty independent format-code variations pass: class0/1 maps(0,0), class2
+maps(1,0), class3/subtype1..12 maps(2,subtype-1), separately for input/output.
+Only the respective eight-byte compiled format field changes. These mutations
+occur below API validation and do not establish bit-depth names or accepted
+full API requests. Report: sdf-format-compiler-native-matrix-20261205.json.
+
+Full-HD v26 stopped before Exec: selector4 requested twice reused the existing
+50B0B handle0448 instead of allocating a second unit. The harness's two-handle
+expectation timed out. This is the already identified4366B75C type cache, not
+allocator exhaustion. Original lookup replay executes60 instruction windows,
+returns10000004/index0 for50B0B and0/index1 for distinct50B16 and metadataE0B00.
+The object stays unchanged; no allocator or external function is intercepted.
+Report: sdf-hd-handle-reuse-audit-20261205-v26.json.
+
+The failure handler paused all guest CPUs and saved the complete1GiB RAM.
+SHA61a113559de954ac7e28954ec36af789ac6876f2b2a5dddd70cf91be5b1c2c42.
+Independent original DMM replay admits another50B0B atA7000000/4147200bytes
+and2DA at8D000000/16588800bytes.42/58 diagnostic selectors allocate and free
+successfully in separate private VMs. No retained owner is released. The older
+five-selector result used a different post-recording snapshot. This boot-state
+result is not physical shooting-state availability or simultaneous capacity.
+Reports: sdf-hd-{alternative-pool,all-selector}-admission-20261205-v26.json.
+
+The harness now rejects identical selectors, checks both requested footprints
+against explicit native pool sizes, and verifies actual owners, generations,
+disjoint ranges and reserved pool bounds before fixture writes. v27 selects
+input4/50B0B and output6/50B16 for1920x1080; allocation succeeds in closed v27.
+The feature goal remains unachieved; no physical camera access in this batch.
+
+Native striped identity requests
+v27 selects mode1 with two960-pixel strips. v28 selects mode1 with four strips
+for3840x2160, in independently owned native buffers161148/153216. Input
+capacity16777216 and output18874368 both cover16588800 active bytes. Each
+output row receives contiguous non-overlapping1920-byte chunks; the input
+window includes4-pixel overlap, and later strips carry integer phase4000
+(8-byte crop under the explicit identity assumption). Native unit1/ch3 MDMA
+uses30-word packets atF30A9000 and9 requests per packet, including a one-word
+next-budget descriptor. The CPU programs strip0 and starts the chain at
+descriptor2. The final packet and budget terminate the chain. Original replay
+matches49 shared first-strip stores; predicted later strips exactly cover
+each output row once, with source windows contained in their owned extents.
+Reports: sdf-{hd,uhd}-native-stripe-layout-20261205-v{27,28}.json.
+
+Both full guests stop as expected at the earlier identity model's first
+unsupported strip. v27 retained full paused RAM. v28 did not: the newly added
+identity-counter snapshot opened a second QMP connection while holding the
+first, and timed out. The closed trace and allocation receipts remain intact;
+the failure handler now queries counters on its existing connection.
+
+New default-off SRC model testing is ongoing. The initial tests preserved the
+six earlier AIF identity groups and17 RC/MDMA regression cases. New striped
+tests exposed two independent issues: the fixture assumed100us when the FS5
+AIF default is2000us, and the command MMIO callback attempted synchronous
+writes into its own core register region. QEMU's reentrancy guard rejected
+that second access after one strip (fault4,9 requests,30 received words).
+The fixture now reads delay-us and advances bounded time quanta. The model
+now schedules packet execution after leaving the MMIO callback. The next run
+was interrupted during an unbuffered multi-megabyte readline; the exact-chunk
+readback fix avoids per-character socket calls. The final14-test SRC/AIF suite
+passes26.494s, and all17 RC/MDMA tests pass14.952s on QEMU78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3.
+Both HD and UHD fixtures verify every source/output byte, guards and final-only
+completion. Reports: qemu-src-stream-{build,test-results}-20261205.json.
+
+Closed full-guest v29 passes the complete original SDF HD request:27 stages,
+two modeled strips,9 native DMA requests,one received30-word packet. Native
+ACK/CMP status0 follows4147200 exact copied bytes;47104 output tail bytes and
+the full input stay unchanged. One AIF frame completion follows the final
+copy.33 callbacks return before33 matched frees, no messages remain, all4
+handles release, scope restores, and34 serial prefixes verify. All four audit
+reports pass: sdf-hd-{stripe-execution,native-execution,sender,lifecycle}-audit-20261205-v29.json.
+Program SHA9c72436a4dfc9bfaeb7046d829897d63faee75f749ed9029cce142a150142a0d
+matches v27 exactly. Trace SHA93a2bb08a4dafa6ec69e9440e581575ffc05531396370c0cd1de3e79a2dac7a2.
+Output SHA7146755f68dfe9653a29011bf81a822f55c056acacadf42c8c0402a98527de21.
+The matching native program before/after model extension distinguishes this
+transport fix from a firmware parameter patch. Closed UHD full-guest v30 and
+all four independent audits now pass: four strips,27 DMA requests,three
+received packets,16588800 exact copied bytes,whole input unchanged and
+2285568 output tail bytes preserved. Native ACK/CMP0;33 callbacks/frees
+balance,all4 DMM handles release,34 serial prefixes verify,session closes.
+Trace SHAe54802c2922d909a4b4ef8c3ea17a718865388674a011025bcb6215902899e99.
+Output SHA39dd62f190cba841bdeb18e9b249cc62d34c3a942a124a0977cc0ac5f45e8e2b.
+Reports: sdf-uhd-{stripe-execution,native-execution,sender,lifecycle}-audit-20261205-v30.json.
+Two audits initially invoked under Windows encountered host/WSL path format
+errors before verification; rerunning in their WSL environment passes.
+This is neither a calibrated pixel transform nor an encoded10-bit sample.
+
+DCI geometry continuation
+Closed v31 uses4096x2160, inputselector22/type153216 capacity18874368 and
+outputselector51/type25E capacity25165824. Native ownership/disjointness
+checks pass. Five strips, the last256 pixels wide, transfer17694720bytes
+through unchanged QEMU78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3.
+Thirty-six MDMA requests deliver four30-word commands. Exact complete input
+and output comparison passes;7471104 tail bytes remain A5. Native ACK/CMP0,
+33 balanced callbacks/frees, four released handles,34 serial prefix checks,
+clean session close. All four independent audits pass. No recording invoked.
+Trace d1b0e23fc73540bf9724aed51d506e4b3d3742d47abd523eb18954266e5439ec.
+Output a48254268849e3004c288739e6de12a1bbd8b559758f6baad7c5f7e009d636cc.
+Reports: sdf-dci-{stripe-execution,native-execution,sender,lifecycle}-audit-20261205-v31.json.
+
+Diagnostic format-byte normalization and routing
+probe_sdf_format_normalization.py executes three bounded ApiResizeRotate
+fragments: forced-field stores4364E726..E7AA, input4364E8B2..E926 and output
+4364E948..EA1A. It tests all256 values for each of20 source bytes:5120 cases,
+196 original instruction windows. Input SSYC2C,2F,31,32 affect normalized
+format words; output2C,2F affect its earlier words. Byte2D is overwritten
+before read;2E is unread;30,33,34,35 do not affect these fragments. Output31
+and32 are overwritten to1 and2. Neither2E nor any other code is assigned a
+sample-depth name. Normalization alone initially failed a64-byte comparison:
+output+78 was1 here versus0 in the captured downstream compiler record.
+
+probe_sdf_route_format_copy.py executes original43AC45B0 through43AC4710,
+stopping before virtual driver acquisition, then standalone43AC395E. The
+API-fragment format bytes replace only the captured records' format region;
+geometry/metadata are retained and argument/owner records are explicit private
+fixtures. It matches all64 downstream native format bytes.64 independent
+byte controls and248 original instruction windows prove input+78 supplies
+both final+78 flags, while requested output+78 has no effect. Destinations
+are poisoned first and all64 format bytes must actually be written. Only
+private scratch writes are allowed. No allocation/call return is substituted.
+This resolves the stage mismatch without suppressing it or claiming a full
+mutated API invocation. Numeric format routing does not establish pixels.
+Reports: sdf-api-format-normalization-byte-map-20261205.json and
+sdf-route-format-copy-byte-map-20261205.json.
+The complete route-copy matrix shows input normalized5C/60/68/6C/70/78
+feed BOTH destination image records. Only64(compression) and74 are kept
+independent per side. Requested output5C/60/68/6C/70/78 have no effect here.
+This limits applicability of the earlier compiler-only30-case format matrix:
+those independent compiled input/output changes bypass this routing layer.
+
+Current frontier after these closed experiments
+HD/UHD/DCI uncompressed1:1 byte transport and native diagnostic completion
+are verified under the explicit SRC model. Normal source production remains
+the unimplemented CCNR/YC path. The nominal two-byte uncompressed surface
+does not by itself establish full10-bit422 components. Investigate a genuine
+precision-preserving producer and its matching downstream surface contract.
+Beaune's picture DMA/formatter, MES and MBP accelerator result generation
+remain independent missing processing stages; native control/syntax replay
+and a larger allocation do not provide them. Do not relax these boundaries
+or use an unrelated software-encoded file as the requested native sample.
+The physical camera was not accessed in this emulator-only continuation.

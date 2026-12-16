@@ -1,0 +1,238 @@
+Sony FS5 CXD90009 / Sirius / DFE review
+2026-12-05 (client date); local firmware and emulator components only
+
+Result
+Sirius is a relevant additional part of the capture pipeline. The FS5's
+AV-CAM contains Sirius-specific control code, embedded DDR programming tables,
+DMA/transfer routines and input/output formatter classes. A separate FS5
+dfe.bin was not found in the enumerated extracted trees. The dfe.bin that
+is present belongs to the supplied A6000 reference firmware.
+
+This review does not establish a new recording format or a working patch.
+It identifies additional original FS5 code and a concrete incompatibility
+with assumptions in the A6000 DFE emulator reference.
+
+Hardware attribution: evidence versus inference
+OpenMemories' original community hardware research identifies CXD90009 as
+Sirius, lists FS5/FS700 users, and places the DFE between sensor and main SoC.
+It attributes an integrated ARM core and dfe.bin to CXD90016 and later, and
+associates A6000 with CXD90027/Regulus. These are community findings, not a
+fresh Sony bill-of-materials or package-marking verification.
+Source: https://openmemories.readthedocs.io/hardware.html#front-end-dfe
+
+The FS5 binary independently supports the Sirius software-family association:
+  0x43CFD345 Resource/CoreResource/Sirius/dfeCoreResource.cpp
+  0x43D00AFF ZitSiriusZ1cDriver ch:%d is not exist.
+  0x43D021D1 ZDL::Sirius::setParam (CAP): API_IDX = ...
+  0x43CEF61E dfe_int_handler0
+The first string is referenced at 0x437DC282 in the data-transfer wrapper
+0x437DC268. The string itself is evidence of the build's source organization;
+it does not prove the physical package number alone.
+
+The older Previous Research/INITIAL_FINDINGS.md description of Sirius as
+the main imaging SoC is misleading. Earlier review notes had already
+corrected this. Keep the front-end, main ARM processor and Beaune codec
+separate in the pipeline catalog. Likewise, a DFECore::Aif class name is
+not sufficient to identify it with a similarly named Beaune interface.
+
+The documented generation difference makes absence of a standalone FS5
+dfe.bin plausible. It does NOT prove Sirius lacks embedded sequencing,
+programmable state, private memory or firmware under another name.
+
+Local payload inventory
+Tools/review_cxd90009_dfe.py walked four explicitly named extracted trees:
+  Camera dump/unpacked-local                919 files; no DFE/Sirius/90009 filename
+  Official FS5 v4.02 extracted tree         880 files; no such filename
+  Official FS5 v4.03 extracted tree         880 files; no such filename
+  Reference A6000 3.21 extracted tree     1,388 files; one dfe/dfe.bin
+No traversal errors were reported. The inventory retains all filenames,
+the two update firmware.tar member lists, selected hashes, 102 matching
+AV-CAM strings and 61 retained reference candidates. Container enumeration
+is not an independent re-extraction. Renamed, nested or compressed code
+may remain outside this filename-based result.
+
+The dumped FS5 AV-CAM matches the official v4.03 image byte-for-byte by
+SHA-256, 12,014,616 bytes:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+The official v4.02 image differs, so its addresses must not be substituted.
+
+Reference payload:
+Sony Firmwares/Reference-ILCE6000-321/unpacked/firmware.tar_unpacked/
+0700_part_image/dev/nflasha15_unpacked_unpacked/dfe/dfe.bin
+Size 65,536 bytes; SHA-256:
+fc4e314db24a72d584bd8795bd8f1144b003c97c390cb143d09b840b38bf9fcd
+It is a raw image, not an ELF. At offsets 0x00..0x10, five ARM instructions
+18 f0 9f e5 decode as LDR pc,[pc,#0x18]. The vector literals at offsets
+0x20..0x30 point to 0x01005870, 0x01005834, 0x01005838, 0x0100584C and
+0x01005850. A link/load base of 0x01000000 is consistent with these targets,
+but has not been verified by observing the reference loader.
+Diagnostic strings include SiMISC, DFECAM, DFELINK, CPU IRQ and APB accesses.
+This is useful comparative ARM firmware, not an FS5 payload to install.
+
+Additional reference projects
+Evidence and other Repositories/extracted/bionz-x-research-main contains:
+  src/a6400/sensor/dfe_app.py
+  emulators/qemu-a6400/qemu-overlay/hw/misc/cxd90045_dfe.c
+  docs/evidence/0757-qemu-dfe-sgc0-syncseq-slvsec-rdcw0-pipeline.md
+The retained work distinguishes later dfe_dat.bin and dfe_app.bin, describes
+a descriptor-list helper at 0xFE1ED000, and models newer sensor timing/DMA.
+Those payloads and addresses are from other cameras. Its reported test
+results were not rerun here and do not verify FS5 compatibility.
+
+Fresh FS5 DDR initialization recovery
+Original ARM/Thumb addresses use AV-CAM base 0x43541000.
+The exact entry at 0x4370CD94 was missing from the retained function index;
+the retained 0x43711178 pseudocode had absorbed this tail-called routine.
+Fresh Ghidra recovery plus original instruction decoding establishes:
+  0x4370CD9C UXTB r4,r5 selects the low byte of the input configuration.
+  0x4370CDA0 ADD r0,pc resolves "DFE DDR Initialize." at 0x43CEFA1A.
+  0x4370CDAC BL 0x4370CD50 writes table 0x43C16A34.
+  0x4370CDB6 BL 0x4370CD50 writes table 0x43C1668C.
+  0x4370CDD4 BL 0x43556250 invokes a runtime service; its error path
+    names "DFE DDR3 Init osal_usleep Error". The full init was not replayed.
+  0x4370CDF0 BL 0x4370CD50 writes table 0x43C168FC.
+  0x4370CDF4 CMP r5,#1 follows SUBS r5,#3. Inputs 3/4 skip the final
+    fixed table; other inputs reach 0x4370CDFC BL 0x4370CD74.
+
+0x4370CD50 traverses 24-byte records: one destination register and five
+stored configuration values, terminated by a zero destination. Its stores
+select one column from each record. The tables are:
+  0x43C16A34   96 writes; destinations in 0xFC01C000..0xFC01C198
+  0x43C1668C   15 writes; destinations in 0xFC02C000..0xFC02C0D0
+  0x43C168FC   12 writes; destinations in 0xFC02C010..0xFC02C0C4
+Repeated destinations in the latter tables make write order significant.
+0x4370CD74 is the simpler address/value-pair writer. Table 0x43C1665C
+contains five writes of 0xF to 0xFC142040, 0xFC143040, 0xFC145040,
+0xFC146040 and 0xFC147040.
+
+Sixteen isolated original-instruction cases exercise the three five-column
+tables and the fixed table: all 620 ordered writes match their table data.
+MMIO is private shadow memory. This verifies software programming sequences;
+it does not verify register semantics, memory training, physical capacity,
+usable bandwidth or success of DDR initialization on hardware. Column meanings
+and live boot selection remain unresolved.
+
+The caller at 0x43711178 writes default selector 4 to global 0x440745D0
+(MOVS #4 at 0x43711182; STR at 0x43711184). At 0x4371118A it reads byte
+0x43E42640+0x26. A nonzero byte replaces the default at 0x43711190.
+0x43711192 calls 0x4371115C; its CMP #4 and signed ITE GT/LE return whether
+the selected value is <=4. The wrapper's inputs are unsigned bytes, so
+0 means default 4, values 1..4 reach initialization, and 5..255 skip it.
+The tail branch at 0x4371119E targets 0x4370CD94. All 256 byte values pass
+bounded replay, stopping before that initializer executes. In the original
+file the configuration byte is zero; a live upstream writer may change it.
+Column 0 exists in the table and was tested directly, but this wrapper's
+zero input selects column 4 rather than column 0.
+
+FS5 class tables and an important cross-camera difference
+RTTI names and original pointer structures identify these candidates:
+  DFECore::DrvSgc          vtable 0x44051900; typeinfo 0x44074600
+  DFECore::Ifmt            vtable 0x44051968; typeinfo 0x44074618
+  DFECore::Ofmt            vtable 0x44051A40; typeinfo 0x44074660
+  DFECore::Aif             vtable 0x440518D0; typeinfo 0x440745F4
+  DFECore::DfeCoreSgcBase  vtable 0x440518A8; typeinfo 0x440745D4
+The instruction artifact includes a raw word window beyond each candidate;
+not every word in those windows belongs to that vtable.
+
+Original constructor 0x43711250 confirms the DrvSgc layout in two isolated
+cases: channel 0/1 creates vtable 0x44051900 and base 0xFC000000/0xFC001000
+at object+4, channel at +8, zero software state at +9.
+For this FS5 class:
+  slot +0x14 -> 0x43B29FBC: MOVS r0,#0; BX lr
+  slot +0x18 -> 0x43B29FC0: MOVS r0,#0; BX lr
+  slot +0x00 -> 0x43B29FE0 clears object+9 and returns through a no-op.
+  slot +0x04 -> 0x43B29FA6 clears object+9, polls +0x18, then returns.
+  slot +0x08 -> 0x43B29FD6 branches to 0x43711294 with r1=1,r2=0;
+    that path checks +0x14 and clears software state without device access.
+Ten bounded virtual-method replays, using the constructed original vtable,
+confirm these results and zero MMIO accesses. No firmware instruction was
+replaced with a stub. These no-op/status-return bodies are in the stock image.
+The constructor is also called at 0x4370EE7E and 0x4370EE9A within the
+object assembly routine 0x4370EC64. Original instructions confirm channel
+arguments 0/1 there. The replay objects are private fixtures; execution of
+that assembly routine in a live recording path remains unobserved here.
+
+The A6000 reference cxd90014_dfe.c instead describes these status slots as
+reads of start/status bits and uses a periodic timer to clear a start request.
+Its HDMAC model uses a hypothesized 20-us completion and explicitly moves no
+data. That source is a useful comparison but cannot establish the FS5's
+register behavior or pixel movement. Do not copy its function addresses or
+interpret its timer completion as native FS5 image capture.
+
+Buffer and transfer relevance
+The existing high-speed-buffer report identifies GetBuf at 0x4370C438.
+Fresh instruction inspection confirms it calls 0x43B28768, whose complete
+body is MOV.W r0,#0x80000000; BX lr. This is a fixed capacity argument,
+not a memory probe. Prior mode replays report grouped capture buffers and
+single-picture transfer mode; those historical results remain control/data-
+layout evidence, not a demonstrated handoff to Beaune.
+
+The Sirius wrapper 0x437DC268 places arguments in a four-word transfer
+descriptor and calls 0x4370D084 at 0x437DC294. That routine stages data and
+calls 0x4370CBB4. Original calls within 0x4370CBB4 reach 0x43B27DAA,
+0x43B27D8E, 0x43B27D9C, 0x43B27E3A, 0x43B27DC2 and 0x43B27DCE.
+Fresh inspection of those helpers now establishes a basic transfer contract:
+  base = 0xFC01D000; channel stride = 0x10
+  control     +0x10: 0x43B27DA6 STR r1,[r0,#0x10]
+  status      +0x14: 0x43B27D98 STR r1,[r0,#0x14]
+  source      +0x18: 0x43B27DCA STR r2,[r1,#0x18]
+  destination +0x1C: 0x43B27DD6 STR r2,[r1,#0x1C]
+0x4370CBB4 uses channel0, rejects a busy control register or software lock
+with return8, and selects transfer count according to widths1/2/4 bytes.
+Its control value is 0xA0800000 | (element_count-1). The source/destination
+role follows descriptor order in the retained transfer routine and agrees
+with the reference model; actual address-domain translation remains unknown.
+
+At 0x43B27E48 TST #0x180000, the polled wait rejects interrupt-mode bits
+with return8. At 0x43B27E54 it reads status and at 0x43B27E58 TST #0x70000
+waits for bits16..18 to become nonzero; BEQ at 0x43B27E5E loops. It then
+clears control/status via 0x43B27D9C/0x43B27D8E and calls 0x43B27DE2.
+That decoder maps status field5 to return0, fields1/2/3/4/7 to those values,
+and fields0/6 to return255. This is original instruction evidence; it does
+not establish the physical meanings of the error fields or any completed DMA.
+It explains the reference model's 0x50000 success value without validating
+the timer that supplies it or showing that data was moved beforehand.
+
+DFE storage is distinct from main-processor image buffers and the two-slot
+RCV software queue diagnosed in the preceding emulator investigation.
+Increasing a DFE capacity constant cannot by itself repair the missing RC
+processing/completion that leaves those emulator jobs in state 4.
+The evidence still does not establish the cause of the physical-camera stall.
+
+Next investigations
+1. Trace writers of 0x43E42666 and callers of wrapper 0x43711178; identify
+   the selected DDR table column during boot. Map the 0xFC01Cxxx/0xFC02Cxxx
+   registers without executing memory-test diagnostics.
+2. Trace the FS5-specific functional route around the DrvSgc no-op methods:
+   resource setup, SiCAM, Ifmt/Ofmt subobjects, ZPD, SGC and external sync.
+3. Extend the recovered HDMAC contract through interrupts/callbacks and
+   distinguish DFE-local addresses, host mappings, compressed representations
+   and pixel data. Model completion only after an actual supported transfer.
+4. Follow one picture through the front-end, main processing, source-buffer
+   descriptors and Beaune input; establish stride, precision and ownership.
+5. Keep profile selection and source precision as separate catalog entries.
+   The companion profile report identifies three selection layers and the
+   unresolved upstream configuration/timing writers.
+
+Artifacts
+Analysis/cxd90009-dfe-inventory-20261205.json: filename coverage and identities.
+Analysis/cxd90009-dfe-original-instructions-20261205-v3.json: original bytes,
+  DDR writer/initializer, transfer, vtable candidates and reference vectors.
+Analysis/cxd90009-dfe-component-replay-20261205-v2.json: 284 passing component
+  cases (16 table writers, 2 constructors, 10 virtual methods, 256 selectors).
+Analysis/cxd90009-dfe-recovered-20261205/: seven fresh Ghidra exports.
+Analysis/cxd90009-dfe-selected-functions-20261205.json: retained pseudocode.
+Analysis/cxd90009-dfe-transfer-instructions-20261205.txt: original transfer
+  register accessors, status decoder and polling loop, with instruction bytes.
+Analysis/cxd90009-dfe-transfer-helpers-20261205.json and
+  cxd90009-dfe-transfer-status-20261205.json: supporting retained pseudocode.
+Analysis/cxd90009-dfe-caller-candidates-20261205.json: direct-call candidates;
+  full-blob scans may match data, so validate each caller before using it.
+Analysis/encoding-profile-selection-review-20261205.txt: profile analysis.
+
+The REA skill's evidence workflow and firmware static/Ghidra workflows were
+used. REA MCP tools are not exposed in this session; the results above come
+from local Python, Capstone, Unicorn and Ghidra, not a claimed REA MCP run.
+No physical camera access, DFE diagnostic execution, firmware loading, device
+model change or patch installation occurred. No functioning 4K 10-bit clip
+or validated feature installer has been produced.

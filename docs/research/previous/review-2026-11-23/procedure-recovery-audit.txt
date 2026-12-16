@@ -1,0 +1,125 @@
+FS5 stock procedure and recovery evidence audit - 2026-11-23
+
+Scope: read-only review of the supplied Sony procedure manual, package Readme,
+and already extracted stock scripts. No camera access, updater execution,
+payload build/test, loader wiring, or mode-flag modification was performed.
+This is a documentation audit separate from native-payload development.
+
+Supported stock procedure
+
+Primary document:
+[local path removed]
+PXW-FS5_V402_Win_Mac_Procedure_manual.pdf
+Page numbers below are one-based PDF pages. Extracted text is preserved in
+diagnostics/fs5-heartbeat/official-procedure.txt. The package Readme.txt:3-8
+identifies this PDF as the upgrading manual; the other included manuals
+describe additional functions for earlier releases.
+
+The documented path is a complete official software update, followed by:
+  1. Wait for the completed-update / Finish screen (Windows p11; Mac p21).
+  2. Click Finish, then disconnect the USB cable (same pages).
+  3. Perform date/time setup and cycle camera power after completion. The
+     English note combines these clauses awkwardly; it gives no separate
+     interrupted-update reset sequence.
+  4. Check MENU > SYSTEM > VERSION DISPLAY for 4.02 (p12/p22).
+
+The conditions preceding that supported path are:
+  - Supplied AC-UES1230 power; battery operation is not accepted (p3).
+  - Remove memory card / memory recording unit before starting (p5/p14).
+  - Keep AC connected; abrupt power loss may make the camera inoperable
+    (p5/p14). Do not turn off or disconnect USB while upgrading (p10/p20).
+  - The official full update returns setup to factory defaults (p5/p14).
+  - Supported Windows versions listed are 7 SP1, 8.1 and 10 (p2). This
+    legacy manual does not establish Windows 11 updater support.
+
+If the computer cannot initially find the camera, p7/p17 suggests USB
+reconnection or another USB terminal. This advice occurs before version
+confirmation, reset and updating; it is not documented recovery for a
+partial write, a camera already reset into updater mode, or a failed test.
+
+What the supplied documentation does NOT establish
+
+There is no documented standalone "enter updater, inspect, exit" procedure,
+cancel/rollback protocol, emergency button sequence, recovery image, boot
+flag repair instruction, or guaranteed reflash after a failed experiment.
+The manual does not promise that power cycling clears persistent updater
+state. The stock completed-update procedure cannot be transferred to an
+uncertain/incomplete update merely because a process exited or USB changed.
+
+The version-check page says an earlier-than-4.00 version is targeted even
+though the package and final verification say 4.02 (p8/p18 versus p12/p22).
+That appears to be stale text, but the audit cannot correct it by assumption.
+In particular, the PDF is not evidence that this 4.02 package accepts a same-
+version reinstall on a camera already at 4.02, or that it is a rescue tool.
+
+Persistent flags in extracted stock scripts
+
+For the following local references, COREBIN means:
+firmware/unpacked-v402/firmware.tar_unpacked/0700_part_image/dev/
+nflasha15_unpacked_unpacked/bin/
+BODYBIN means firmware/unpacked-v402/updater.img_unpacked/bin/.
+All paths are relative to fs5-research.
+
+COREBIN/up.sh:3-6 places updater mode flags under /setting/updater.
+Its user-mode function (:15-31) removes existing mode* files, creates the
+mode file and calls sync (:18-24). Its user case selects mode_num=2
+(:264-267). The final action requests the mode from ud_send_lsi.elf (:299)
+unless /root/IAMUPDATER already exists (:294-296).
+The earlier binary audit independently connected USB SWITCH_MODE to this
+stock script; this procedure audit has not re-executed or retested that path.
+
+The no-argument branch (:229-254) is a conditional toggle: if the mode file
+exists, it removes mode*; otherwise it creates mode and mode1. It then syncs
+and selects a mode based on the resulting file existence. This is NOT an
+idempotent general "return to normal" action. It assumes a functioning camera
+shell, correct mounted settings state and the expected initial flag state.
+The script's presence is not a supported end-user recovery instruction.
+
+BODYBIN/endufp.sh:3-5 only prints a message and exits successfully. It contains
+no flag cleanup, reboot, power control or rollback operation.
+
+COREBIN/common.src:106-116 defines firmup_success_exit: turn off LEDs, print
+FIRMUP OK, exit 0. This helper likewise does not remove mode flags or reboot.
+Its error helper (:71-75) signals an error and exits; it does not repair
+update state. A success/exit helper name alone is not a recovery guarantee.
+
+BODYBIN/endupdate.sh is part of the stock update lifecycle, not a harmless
+exit utility. It mounts settings (:24), may restore large backups (:27-35),
+may replace Backup.bin (:57-59), invokes ud_keep_backup (:61), unmounts
+settings (:67), erases MPR partition 4 (:74), and may format user storage
+for product/version-skip modes (:78-80). It then mounts settings again (:88).
+Its visible text does not directly remove updater/mode files. This audit
+does not infer the internal behavior of ud_keep_backup from its name.
+
+BODYBIN/us_crc32sum_appli.sh:14-24 contains a conditional restoration path
+when /ramdsk/dat4 exists: it copies model/region/version data and creates
+mode and mode6. This preserves an update mode in that specific stock flow;
+it is not a general return-to-normal path.
+
+COREBIN/change_mode.sh selects application/debug startup settings under
+/setting/mode/dmode and preload (:3-4), then prints a reboot instruction
+(:128). These are different paths and functions from updater mode flags;
+the script should not be mistaken for an updater-recovery tool.
+
+Resolved versus unresolved
+
+Resolved by direct document/script inspection:
+  - Sony's supported disconnect/power-cycle point is successful completion
+    of the official update, followed by version verification.
+  - Initial connection troubleshooting is separate from update recovery.
+  - The mode-selection script writes persistent settings files.
+  - endufp.sh and firmup_success_exit do not themselves restore normal mode.
+  - The no-argument mode script is state-dependent and can enter updater
+    mode as well as remove a flag, so it cannot be treated as a universal exit.
+
+Unresolved:
+  - The complete normal success path that clears/consumes every persistent
+    updater marker, and behavior if that path is interrupted.
+  - An accessible, supported recovery method when normal boot or USB fails.
+  - Whether same-version official reinstall is accepted on this unit.
+  - Any guarantee of recovery from an incomplete or custom update.
+
+No newly established emergency recovery procedure resulted from this audit.
+The correct conclusion is narrower: the supplied material documents how to
+finish a successful stock update, and exposes internal stateful scripts;
+it does not document safe recovery from an uncertain update state.

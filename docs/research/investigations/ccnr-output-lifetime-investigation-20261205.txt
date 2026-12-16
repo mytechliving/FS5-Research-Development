@@ -1,0 +1,138 @@
+Sony FS5 CCNR output lifetime and native DMM service investigation
+Client date: 2026-12-05. Emulator/local analysis only; no camera access.
+
+Outcome
+The isolated HD submit replay's former PC0 stop was a missing runtime service
+binding, not a failed DMM release in the full guest. A new read-only observer
+captures the actual service target, request and reply. All eight AV-CAM submit
+cases now finish when the two external DMM calls use their own captured replies.
+The original default replay remains strict; recorded replies require an explicit
+--recorded-dmm-replies option. This is component replay, not native kernel replay.
+There is still no functioning native pixel path, 4K10 clip or validated RAM patch.
+
+Native service capture
+Analysis/ccnr-system-service-native-qemu-20261205/result.json records a clean
+full guest trial from2026-12-06T01:41:59Z to01:43:44Z. It has104 CCNR submit/return
+pairs,242 start-accessor calls,173 callback installations and zero CCNR ISRs.
+The first eight submit scopes are fully captured. Generic observer checks pass.
+The screen is XAVC1080/60i50, black, withE:61:44. Harness passed means the bounded
+observation and cleanup succeeded, not that video worked. VFX transfers0 fields;
+no input producer or host fixture was connected. Neither Record nor Beaune ran.
+
+Scopes3707 and7315 reach the original wrapper4355654C. Its indirect call at
+4355655C reads440B25D8 ->43541000, header+14 ->435410B4, table+2E4 ->3F0D8480.
+That table slot is zero in the raw AV-CAM file; it is populated at runtime.
+Loaded3F0D8480 is dmm_direct_call in original dmm.ko, textoffset7480, size24hex.
+Thirty-two non-relocated instruction bytes match. The sole R_ARM_CALL relocation
+at749C resolves to dmm_ctrl_SyncMsg at3F0D81B8. Module SHA256:
+f17e63d6847a0a7e319d6878f907786d374c13228cd2719d2271db89e5743f13.
+
+Both120-byte requests use envelope000A0000, op000D, tag0055, selector2 and
+body size70hex. Their handles/frame keys are047D/0001D72E and087D/0001DA2E;
+the delay field is33hex=51. This investigation does not establish its time unit.
+Both return R0=0 and reply opcode800D/status0 with the corresponding handle.
+Original dmm_direct_call calls dmm_ctrl_SyncMsg, whose body includes spinlocks,
+dispatch, notifications and logging. Those kernel side effects are not recreated
+by the component replay.
+
+Two separate output histories
+The captured HD binding has input IIB4, a main output handle in requestword5,
+main unit0293 inword6, a distinct compressed output handle inword12 and physical
+address inword13. The producer's compressed-output unit is0294, compression1,
+route4. This standby capture does not establish its subsequent Beaune ownership.
+
+The main-output history begins at43EE8AF8: index, then20-byte records at43EE8AFC.
+Its count at4401C698 is3. Each record holds valid, handle, bus address, frame key,
+delay. Addresses rotate0EFA4000,0F128400,0F2AC800 and match native core+420/+42C.
+At relative agecount-1, original436FE334 calls the delayed DMM release if valid,
+then clears that record's validity on success. This is exactly the two captured
+requests. Their handles are absent from the compressed history.
+
+The compressed-output history starts at43EE8B80, records at43EE8B84, stride20.
+Its index is two bits and advances modulo4. That describes four history slots,
+not four allocated image buffers. Observed output bus addresses rotate26C00000,
+26CFD400,26DFA800, corresponding to requestphysical-80000000 and core+4A4.
+Original43B1C6F6 clears the previous record's valid flag through436FE6F8/436FE6C8;
+it does not make the delayed DMM request above. No encoder completion or ownership
+release is inferred from this bookkeeping flag.
+
+Replay validation
+Tools/fs5_ccnr_dmm_service.py validates matched entry/dispatch/return events,
+module/table identity, original relocated instructions, request/reply fields,
+callee-saved registers and unchanged SP before a reply can be used.
+Tools/replay_ccnr_native_submit.py verifies the computed120-byte request and
+all15 pre-dispatch registers against the actual native call. It substitutes the
+captured reply and volatile registers only at the explicit external boundary,
+then resumes original wrapper/AV-CAM code. The BLX at4355655C is byte-verified
+but skipped at this boundary; it is not claimed as executed DMM code.
+
+Eight cases pass with7176 matching MMIO accesses,12288 matching global bytes per
+case and matching8-byte status. There are3559 distinct verified original text
+windows, including the skipped external-call instruction. Each of the two service
+cases seeds one debug byte at4402FF2E from its own synchronous native read.
+No condition flags were captured at the service return. All16 possible NZCV
+values are therefore tested at each of the two boundaries: every variant has
+identical MMIO, mutable writes, status, journal seeds and instruction windows.
+This tests sensitivity to unobserved flags; it does not recover those flags.
+
+Analysis/ccnr-system-service-boundary-replay-20261205.json passes.
+Analysis/ccnr-output-lifetimes-native-audit-20261205.json and
+Analysis/ccnr-output-lifetimes-replay-audit-20261205.json independently correlate
+both rings with the native journal and reject altered main handles, compressed
+addresses, service replies and runtime target instructions.
+
+CCNR lifecycle
+Analysis/ccnr-stream-lifecycle-native-qemu-20261205/result.json records a second
+clean trial,01:58:03Z to01:59:51Z. It observes29 successful opens and28 successful
+closes, with87 submissions: exactly three for each of29 handles. The last open
+interval is truncated by clean shutdown. No close-timeout branch executes.
+The first16 lifecycle return snapshots show the main and compressed validity
+flags cleared on close, and both indexes reset on open. This explains the extra
+between-scope ring changes; they were not effects of the submit being replayed.
+The observed open return address437E0CCD is inside437E082C. The close return
+address437E0487 is inside437E00E0, resource14/15 branch. Original436F9544 advances
+the generation handle;436F95E8 reads it at43EE7868. The open-state word is43EE7850.
+Generic observer and lifecycle audits pass; altered handles, close results and
+timeout counts are rejected. API success is not uninterrupted image streaming.
+
+Resource-release path
+A third clean guest, Analysis/ccnr-resource-lifecycle-native-qemu-20261205,
+runs02:04:16Z to02:06:02Z. It has105 submits,35 opens and34 closes, all returning
+success, with zero CCNR ISR or close-timeout entries and zero VFX transfers.
+There are532 resource-close requests, most of which find the resource inactive,
+and105 open requests. All34 actual closes immediately follow resource14 requests
+from437DF958, returnaddress437DF983. Its current control entry9 contains
+{1,14hex,0,0,0,0,0,0}. Original push{r4,r5,r6,r7,r8,lr} and the saved stack identify
+parent43B5420C, returnaddress43B542A3, preserved argument1=1 and mask=2.
+The native branch at43B5429E calls437DF958(1,9), which resolves resource14 and
+reaches the observed CCNR close. This is a resource-policy release, not a timeout
+inside the CCNR close routine. The policy entry r2 and its activity-check return
+were not observed, so the reason the policy selected this branch is unresolved.
+
+The first32 full resource-close ledger snapshots all occur before an active open;
+that capture cap is an explicit limitation. Every actual close nevertheless has
+the generic register set,32-byte controller record and saved caller stack above.
+The first32 open-ledger snapshots include active requests with the preceding
+request's window {r2*100hex,(r2+1)*100hex}. Native open arguments are resource14,
+parameter1=0, r2=increasing field-key component, r3=0, stack{1,0,2,0}; the caller
+return is437DF90B. Timing units and the release condition are not inferred from
+these values. Both generic observer and resource-release audits pass and reject
+altered controller indexes and parent masks. The final saved display is black
+with the automatic-exposure icon; it provides no image or recording evidence.
+
+Remaining work
+Observe43B5420C entry r2 and the return at43B5423E from437DF878 to determine the
+policy's reason for the three-submit intervals before changing lifecycle behavior.
+Capture active close ledgers explicitly, rather than spending their budget on
+inactive boot requests. The native compression/pixel path through Spica and
+CCNR is still absent. VFX's opaque transport fixture does not supply that model.
+The compressed history is not a witness for Beaune DMA/completion; that ownership
+handoff and native encoding remain separate unresolved stages. A successful
+4K10 sample and camera RAM-patch installer cannot yet be produced from this work.
+
+Reproduction
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_ccnr_native_submit.py --trial Analysis/ccnr-system-service-native-qemu-20261205 --output Analysis/NEW-REPLAY.json --recorded-dmm-replies
+python Tools/audit_ccnr_output_lifetimes.py --trial Analysis/ccnr-system-service-native-qemu-20261205 --replay Analysis/NEW-REPLAY.json --output Analysis/NEW-AUDIT.json
+python Tools/audit_ccnr_stream_lifecycle.py --trial Analysis/ccnr-stream-lifecycle-native-qemu-20261205 --output Analysis/NEW-LIFECYCLE-AUDIT.json
+Use fresh output paths. Observer builds preserve their exact source and original
+instruction windows; native trial receipts preserve QEMU hash and cleanup result.

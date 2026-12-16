@@ -1,0 +1,140 @@
+Sony FS5 Sirius DFE parameter path into AV-CAM frame processing
+2026-12-06
+
+Image identity
+Camera-dump AV-CAM and official v4.03 AV-CAM match at base 0x43541000,
+size 12,014,616, SHA-256
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+The addresses below are ARM virtual addresses from the retained v4.03
+disassembly/decompilation.
+
+Finding
+The 212-byte transfer previously noted at 0x4385B10C is a structured
+runtime-parameter block sent to a DFE destination. Its source is populated
+from current camera/processing state; the evidence does not identify it as
+the executable named dfe/dfe.bin. The transfer is conditionally invoked from
+large frame-processing routines, linking this DFE configuration path to
+AV-CAM image processing. No actual DFE DMA completion or pixel movement is
+proved.
+
+Object setup and destination
+FUN_43856050 initializes the relevant object. At 0x43856D56 it stores zero
+to object+0xDAC. At 0x43856D5A/0x43856D5C it forms object+0xDB1 and loads a
+capability byte from another object at +0x234; 0x43856D60 stores that byte at
+object+0xDB0. The setup had loaded transfer length 0xD4 at 0x43856D54, and
+0x43856D64 clears all 0xD4 bytes at object+0xDB1.
+
+The later setup path at 0x4354957E loads object+0xDB0 and branches around the
+DFE destination lookup when the byte is zero. If nonzero, 0x43549584 calls
+FUN_437DB864 and 0x43549588 stores its returned address at object+0xDAC.
+FUN_437DB864 returns a nested global pointer. Thus object+0xDAC is a selected
+DFE destination/address, not a hardcoded zero in the eventual transfer.
+
+Parameter-block population
+FUN_43B53C9A (file offset 0x00612C9A) checks object+0xDA0 and four
+FUN_437DFFB8 status/channel results. If all four are zero, it sets object
+field +0xDA0 and returns. Otherwise it obtains the processing state through
+FUN_437D61FC and calls FUN_437ED788 with object+0xDB1.
+The raw Thumb function pointer 0x43B53C9B occurs at file offset 0x00B6DA8C
+(VA 0x440AEA8C). Four frame-processing functions read this table word
+(0x43862810, 0x438645E4, 0x43866414 and 0x43867F58), construct a callback
+object with it and submit that object through 0x437DD56C to 0x43B3E1D8.
+The closure constructor 0x43858ADC stores the function pointer from r1 at
+object+8; 0x43B53C0E is a helper that invokes a stored pointer with BLX.
+The queue pointer used by 0x437DD56C resolves to 0x43F0E280. Cleanup consumer
+0x437DCB24 uses the same queue and drains entries. Its iterator returns node+8;
+the virtual call at 0x437DCB44-0x437DCB48 uses event+0x18, mapping to the
+seventh queued word. In 0x437DD56C that word is a retained context object from
+0x43B39416. The submitter calls its vtable slot +8 before enqueue, and this
+consumer calls slot +0x0C, consistent with acquire/release. This is a cleanup
+path, not the closure invocation path.
+
+Dispatch consumer 0x437DCCD0 also drains queue 0x43F0E280. At 0x437DCCEC it
+loads event+0x14 as an argument, then calls thunk 0x43B27514; the thunk branches
+to callable-object invoker 0x43B274F6. The invoker loads the tag at event+4,
+uses the untagged path when it is zero, loads the function pointer from event+0,
+and BLX-calls it with the event as object (0x43B274F6-0x43B27510). The queued
+closure's first word is adapter pointer 0x43B53BCB and event+8 is stored
+callback pointer 0x43B53C9B (Thumb entry for 0x43B53C9A). Adapter instructions
+at 0x43B53BCC-0x43B53BD0 load event+8 and BLX it. Thus, whenever this dispatch
+consumer processes the queued closure, the static call path reaches
+0x43B53C9A. This corrects the earlier claim that callback execution had not
+been found. The poller is called by 0x437D5AE0 at 0x437D5CD2; the exact
+external scheduling/caller path into that routine and whether the callback
+runs for a particular recording remain unverified.
+
+The table's broader class/slot meaning and runtime callback frequency remain
+unresolved. Static dispatch proves callable reachability, not that the callback
+returned successfully or that it was the cause of the camera's recording
+stall.
+
+FUN_437ED788 writes structured values into this 0xD4-byte region. Its
+decompilation shows writes at offsets +0x5C..+0x65, copies a 16-byte table
+into +0x66..+0x75, writes mode-dependent constants at +0xA2..+0xA7, and
+selects additional table data based on a state byte at state+0xBD9. For
+example, that state selector chooses the internal constant 0x13B for values
+0x1C, 0x1D or 0x1F. This is a DFE-parameter constant in this function; it is
+not evidence of a relationship to BK4 client ID 0x013B.
+
+FUN_43B5745E also receives object+0xDB1. It writes a control value at +0x59,
+additional values at +0x5A..+0x5B, nine scaled values at even offsets
++0xBE..+0xCE, and two values at +0xD0..+0xD3. Its separate writes to
+param_1[5]+0x240.. are outside this 0xD4-byte source block. These stores and
+the preceding table/mode calculations support a structured configuration
+payload rather than a raw executable image.
+
+Conditional send and processing call sites
+FUN_4385B10C is the send gate. Original instructions:
+  0x4385B112 LDRB.W r3,[r0,#0xDA0]
+  0x4385B118 CMP r3,#0
+  0x4385B11A BNE return
+  0x4385B11C MOVS r0,#4; 0x4385B11E BL 0x437DFFB8
+  0x4385B122 CBZ result, set +0xDA0 and return
+  0x4385B130..0x4385B140 checks a shared state/count condition
+  0x4385B156 ADD.W r0,r4,#0xDA0; 0x4385B15A LDR.W r1,[r4,#0xDAC]
+  0x4385B15E ADDS r0,#0x11; 0x4385B160 MOVS r2,#0xD4
+  0x4385B166 B.W 0x43B3DA70
+Adapter 0x43B3DA70 gets the current transfer object through 0x437DC004 and
+tail-branches at 0x43B3DA86 to generic DFE transfer wrapper 0x437DC268.
+
+Two larger routines conditionally call this gate after image/plane
+processing:
+  FUN_43862810 calls FUN_4385B10C at 0x438637DC, after checking byte
+  object+0xDB0 at 0x438637D4..0x438637D8.
+  FUN_438645E4 calls it at 0x438656F4, 0x43867450 and 0x43869158; each
+  corresponding branch checks object+0xDB0 immediately before the call.
+The surrounding routines build and pass image-plane descriptors and
+dimensions. The call-site sequence establishes a frame-processing context,
+but does not establish that each invocation transfers pixels: the 0xD4
+source is parameter/configuration data and destination is a DFE address.
+
+Evidence vs interpretation
+Confirmed: the 0xD4 region is initialized, populated from camera/processing
+state, and sent conditionally to a selected DFE address; two AV-CAM routines
+invoke the transfer gate during frame processing. The 12-byte path at
+0x437DC32A remains a separate block and has not been equated with this one.
+
+Strong interpretation: the DFE path participates in per-mode or per-stream
+front-end configuration during AV-CAM frame processing. The BK4 dfe/dfe.bin
+catalog entry could represent a separate firmware/resource-loading path;
+this 0xD4 parameter transfer neither proves nor requires that payload.
+
+Unknown: exact units and field names in the 0xD4 block; the condition that
+sets the capability byte; whether the queued callback is scheduled for a
+particular recording and its completion/result; the DFE-local address map
+behind FUN_437DB864; transfer completion/status and actual data movement;
+whether DFE output is the same source buffer submitted to Beaune; and any
+causal relationship to the encoder stalls.
+
+Next inspections
+1. Identify the runtime caller/scheduler for FUN_437D5AE0 and correlate its
+   0x437DCCD0 queue-pump calls with the frame routines that enqueue the
+   closure; identify the source of FUN_43B53C9A's mode/camera state values.
+2. Resolve the nested global returned by FUN_437DB864 in retained RAM and
+   map its destination address against DFE-local and host-visible mappings.
+3. Capture/trace the native send's status, channel selection and source/dest
+   addresses without supplying completion or fabricating DMA data.
+4. Follow one source buffer through DFE output and AV-CAM's Beaune command.
+
+No DFE request, hardware completion, emulator pixel result, camera write, or
+firmware patch was performed in this analysis.

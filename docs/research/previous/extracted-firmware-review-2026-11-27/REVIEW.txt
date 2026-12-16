@@ -1,0 +1,148 @@
+Review of the supplied FS5 extracted firmware and analysis document
+Local date: 2026-11-27, America/New_York
+
+Reviewed package:
+[local path removed]
+Document: FS5_Firmware_Analysis.md (177 lines)
+
+Conclusion
+The main firmware identities, kernel/version evidence, exported symbol values
+and most content hashes are correct. The current Windows directory is not a
+complete preservation of all advertised files: ten case-distinct libraries
+have collapsed into their counterparts. The document also contains one exact
+kernel-address typo and several statements that need newer workspace evidence.
+The package is useful for offline research after those limits are understood;
+it does not establish an available internal UHD10-bit recording feature.
+
+Findings, ordered by practical impact
+
+1. HIGH: Ten advertised files are not preserved correctly in this Windows tree.
+   Document: lines138-143; inventory example rows1371/1425.
+   All912 included-file records were checked.902match and10mismatch.
+   The902distinct preserved content files total138,622,564bytes, compared
+   with the advertised912/138,680,852. Twelve support files bring the actual
+   directory count to914. Counts of metadata-only symlinks/devices are separate.
+   Every mismatch is a case-only pair under rootfs/lib/xtables, such as
+   libipt_TTL.so and libipt_ttl.so. The uppercase path expects4616bytes but
+   currently reads the lowercase file's4672bytes and SHA256. This is a host
+   extraction/packaging loss, not evidence the original flash dump is corrupt.
+   The earlier numbered initrd-case-safe export retains all ten missing byte
+   streams with matching hashes. Preserve them via distinct host names plus
+   original-path metadata, or use a case-sensitive destination. Do not claim
+   complete preservation based solely on the source manifest's errors=[].
+   Exact ten pairs, hashes and recovery references: integrity/FINDINGS.txt
+   and integrity/package-integrity.json.
+
+2. MEDIUM: The documented Windows reproduction can fail partway yet exit0.
+   Extractor: lines46,59,83-86,121-134; document: lines154-168.
+   The supplied script retains source case and opens output with xb. On a
+   normal case-insensitive directory the second case variant raises; the
+   enclosing archive catch records the exception and abandons the remaining
+   entries of that archive. It then may print Done and return success.
+   Successful process exit therefore does not establish successful extraction.
+   A reproducible procedure needs collision handling and a failing exit when
+   errors were recorded. The current script also requires Python3.9+ through
+   Path.is_relative_to, rather than any unspecified system Python.
+   These findings are from static source review; the supplied extractor was
+   not executed. Details: extractor/EXTRACTOR_REVIEW.txt.
+
+3. MEDIUM: One stated kernel literal is incorrect.
+   Document: lines61-62.
+   The little-endian word at main_boot/vmlinux.bin fileoffset0x48 is
+   0x4030605c (bytes5c603040), not0x4030665c. The claimed value does not occur
+   as a little-endian32-bit word anywhere in this kernel file. The other
+   cited literal0x4003804c is present at fileoffset0x4c, and0x40000000 at0x50.
+   Correct this before using the document as an address reference. The
+   document's separate qualification that full virtual mapping is an
+   inference remains appropriate. Evidence: kernel-startup-review.json.
+
+4. MEDIUM: The RAM coverage statement is historical, not current workspace scope.
+   Document: lines8-10,27-29,54.
+   It is fair to state that the original author received only the full-capture
+   JSON. Here the actual1GiB fs5-ram.bin is available and has independently
+   passed whole-file size/SHA verification, probe comparisons and profiling.
+   Prior evidence is analysis/saved-ram-review-2026-11-27/FINDINGS.txt and its
+   JSON report. This review freshly compared the packaged kernel prefix with
+   the saved RAM at0x38000; all4096bytes match.
+   Update the document to distinguish its original inputs from the expanded
+   review. Prefer 'requested address corroborated by kernel-byte match' over
+   treating the single probe as independent validation of all physical mapping.
+   The sequential/non-atomic capture limitation is correctly stated.
+
+5. LOW: The partition table omits already established identities.
+   Document: lines77-84.
+   p23 is a nested MBR plus FAT12 volume, with the filesystem at absolute
+   flashoffset0x10d40200. It contains42files and exactly matches the earlier
+   exposed PMHOME image; stock mount.conf names it /PMBP. The whole disk's
+   SDM table and this nested MBR are compatible facts. The fwtool archive
+   dispatcher has no general MBR reader, explaining why this extractor did
+   not descend into it. 'Not decoded by this pass' is valid; 'purpose unknown'
+   should now be replaced or supplemented with the established evidence.
+   Stock partinf.conf also explicitly names p4 MPR Flash Backup and p5 Warm
+   Boot Image. Their configured roles are known even though their formats
+   were not decoded.
+
+   The document's p5 fill measurement is correct and useful: first512bytes
+   zero, remaining62,914,048bytes allFF. There is no populated warm-boot
+   payload demonstrated in this capture. This refines our earlier coarse
+   'neither uniformly zero norFF' description; it does not contradict it.
+   Details: layout/LAYOUT_BOOT_METADATA_REVIEW.txt.
+
+Confirmed evidence
+- Flash size506,462,208bytes and SHA894e4ceba815f9fd5fccb33e35d83f43ed744e06f8dfd65d49bc1a9626c0ddc3.
+- All11raw partition hashes match the supplied extraction manifest.
+- All30SDM slots match stock partinf.conf;11nonzero rows match partition_map.csv.
+- CSV and manifest agree on all2224records:928files,105directories,
+  207symlinks,984special/device entries. Sixteen omitted partition/container
+  images are intentional, separate from the ten filename losses.
+-774inventory rows match independent stock/case-safe references;764actual
+  package files match those references, with the same10case aliases failing.
+- Stored settings/updater/dat4 is03 04 and decodes to firmware4.03.
+- Main kernel hash/version/build banner and both rootfs version strings match.
+- All six selected ELF files match the stockv4.03 bytes, are32-bit little-endian
+  ARM, and lack a full .symtab. Their export counts/address multiplicities
+  agree with the six symbol listings. All six explicitly listed symbol names
+  and values in the document were checked against the actual dynamic tables.
+- The two diagnostic logs match the independent flash extraction. The OOM
+  text does not establish when or why the event happened; build dates are not
+  fault dates.
+- Pinned fwtool commit cdba742b73eed5981480c326aeb30033aabf0223 matches the
+  clean local checkout and reviewed official parser source.
+
+Relevance to the original internal UHD10-bit objective
+The document appropriately treats recording-related symbols as navigation
+points, not proof of hidden features. It inventories useful binaries but
+does not demonstrate10-bit UHD input precision, an operative encoder mode,
+a working recording configuration, or a resulting clip.
+
+Add main_boot/av-cam.bin to the important-file table. It is directly relevant
+to the previously investigated recording path and is present in this package:
+  v4.03:12,014,616bytes,
+  SHA50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+  Earlier v4.02:12,014,392bytes,
+  SHA083368022841c26ba7f697e9b11177ababcb9aa561c679cb208b0de72da5370e.
+Do not transfer old file offsets to this changed binary without verifying
+the correspondence. No offsets or patches were derived in this review.
+application/beaune/firmware.bin is1,433,540bytes and byte-identical to both
+stock versions (SHAd7bd3e40fb8d5d0590497580ba44f5d65af353bfdd6f09cfedb3055f303c4f55).
+This preserves source identity for prior offline codec observations, without
+turning those observations into proof of camera recording capability.
+
+Scope and preservation
+The entire document, extraction driver, manifest/inventory and advertised
+content hashes were reviewed, with targeted metadata/ELF/kernel/log checks.
+This was not an instruction-by-instruction audit of every firmware component.
+No camera access, firmware modification, executable target code, acquisition
+script, native service-handler analysis or previously blocked task was used.
+Original package files and the source document remain unchanged.
+
+Primary parser references checked
+https://github.com/ma1co/fwtool.py/blob/cdba742b73eed5981480c326aeb30033aabf0223/fwtool/sony/flash.py
+https://github.com/ma1co/fwtool.py/blob/cdba742b73eed5981480c326aeb30033aabf0223/fwtool/archive/__init__.py
+
+Companion evidence
+integrity/package-integrity.json and integrity/FINDINGS.txt
+extractor/EXTRACTOR_REVIEW.txt
+layout/verified-layout-boot-metadata.json and layout/LAYOUT_BOOT_METADATA_REVIEW.txt
+binary-symbol-checks.json and verify_document_binaries.py
+kernel-startup-review.json

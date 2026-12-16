@@ -1,0 +1,144 @@
+FS5 v4.03 stock Windows host: preparation versus first GUARD exchange
+2026-11-26 EST / 2026-11-27 UTC. Offline static analysis only.
+
+Result
+The candidate for the observed camera prepared/locked state is a SUCCESSFULLY
+ACCEPTED complete CHK_GUARD operation (wire command 0x10), not its initial
+window-negotiation exchange. The stock host exposes no separate PREPARE opcode.
+The initial GUARD exchange supplies eight bytes of transfer parameters and no
+firmware/header bytes; its normal response is BUSY plus a requested window.
+It does not reach the known UPDATER_READY application notification.
+
+The unchanged ordinary 4.03 package cannot be expected to produce successful
+preparation on a camera rejecting it as the same or an older version. The
+camera-side candidate-version comparison precedes the accepted-GUARD notifier.
+Sending only the first exchange would test flow negotiation, not satisfy the
+requested prepared-state test. The reviewed host offers no supported pause at
+that exchange and no independent prepared-state/no-write test mode.
+
+This does not establish that accepted preparation is harmless, persistent-write
+free, or independently reversible. The full camera-side UPDATER_READY consumer
+and exit audit remain separate requirements. No live command was sent here.
+
+Input and evidence
+Unmodified extracted/FirmwareUpdaterEg.exe, 119320 bytes, PE32 x86.
+SHA256 456be842c627af7e09f94b827949e45df9bbdb2d6e2492c70b5db4a2670dc81e
+Host addresses below are preferred-image VAs, base 0x00400000, not camera RAM.
+New evidence: PREPARED_STATE_HOST_EVIDENCE.txt, with exact selected instructions
+from host-engine.asm and independently decoded PE data jump tables.
+The input was parsed as bytes, not loaded or executed. No device API was used.
+
+1. The host's first GUARD packet is not an empty updater-command body
+
+GUARD local step 10 enters 0x406bca. EDI is zero from dispatcher 0x4067a3;
+0x406c04 stores that zero in engine+0x10, the current data-window size.
+0x406c07 initializes the packet header for command 0x10.
+0x406c12 calls file reset 0x401290:
+  0x4012e4 resets file+8, the data-packet counter, to zero;
+  0x4012ef seeks to the saved FDAT data position;
+  0x4012f1-0x4012f4 copies FDAT size from file+0x10 to remaining file+0x0c.
+The FDAT parser stored that size at 0x401adb. The package's FDAT size is
+84028416 bytes (provenance-and-tables.json); this is a size declaration,
+not a transfer of that many bytes during GUARD.
+
+The body builder 0x405690 reads the window at 0x4056ba. With window zero,
+0x40573f-0x405741 skips the firmware-file read. It still writes:
+  body+0: dataNumber, incremented by getter 0x4011c0, therefore initially 1;
+  body+4: remainingSize, from getter 0x4011d0;
+  body+8: no bytes on this first exchange.
+0x4057ce-0x4057d8 returns body length 8 plus actual file bytes read, thus 8.
+The initial request is therefore a 32-byte updater header plus eight transfer
+parameter bytes. Calling it an empty command or a package-validation request
+would obscure the difference between this exchange and subsequent GUARD work.
+
+2. The same stock guard worker automatically consumes the offered window
+
+At 0x406c5f the dispatcher sends the prepared body via transaction 0x406220.
+Response parser 0x405ef2 stores the offered window (bounded by negotiated data
+capacity), and 0x405fb9-0x405fbe maps device status 2 to host result 7 (BUSY).
+The GUARD loop at 0x406c67-0x406c91 then prepares/sends the next body without
+waiting for a GUI Next action. There is no user-facing pause between these
+two exchanges in the inspected path.
+
+The file reader 0x401cd0 reads min(window, remaining), then subtracts the actual
+count at 0x401d40. The body builder increments dataNumber and includes the new
+remainingSize and the bytes read. With the stock FS5 window of 516, the next
+GUARD body contains eight transfer parameters plus 516 original FDAT bytes.
+This host operation is distinct from local step 5 / wire WRITE_FIRM 0x40.
+
+Correlated camera evidence: libupdaterufp.so is byte-identical in the reviewed
+v4.02/v4.03 packages. Its dataNumber==1 branch at 0x12aa-0x12c2 responds with
+window 516 and status BUSY; it does not execute the accepted-path notifier.
+Subsequent GUARD decrypts/parses the header and checks candidate prerequisites.
+Only its accepted branch at 0x1588-0x1590 calls helper 0xdec with value 1,
+which leads to UPDATER_READY. See camera-handler-review.txt and the saved
+diagnostics/fs5-heartbeat/guard-handler-audit.txt for the camera-side evidence.
+
+3. Host order: preparation is before the ordinary version-confirmation stage
+
+For the normal initial-state route, connection worker 0x40bb70 first sends
+GET_STATE (local step 7 at 0x40bbbc). The relevant initial result 4 enters
+INIT (local step 8 at 0x40bc00). On INIT success it posts message parameter 1
+at 0x40bc1a-0x40bc1f. Event handler 0x40bf13 branches that parameter to
+0x40bfac, then starts guard worker trampoline 0x40bed0 at 0x40bff1-0x40bff6.
+That trampoline enters 0x40b980; the worker sends local step 10 at 0x40b9ec.
+
+GUARD result handling occurs at 0x40b9f7 via 0x40a260. Successful result 1
+advances the applicable GUI step through 0x40a7ce and 0x40a9e0. A conditional
+automatic action occurs when the new GUI step is 2 (0x40a9e6-0x40a9fa).
+GUI action step 2 maps to 0x40a126 and query wrapper 0x409f20.
+GUI action step 3 maps to 0x40a137 and wrapper 0x409be0, which selects SWITCH
+wire command 0x30 through the separately audited engine dispatcher.
+
+There are state-dependent alternate routes. In particular, GET_STATE 0x0200
+with normal UDID mode byte 1 maps to internal result 5 (0x40666b-0x4066b0).
+The connection worker then follows 0x40bc2c-0x40bc61: result handling, version
+query, and the selected current GUI action. This must not be presented as a
+universal minimal command recipe or a way to restart every partially completed
+session. State interpretation does not establish a safe cancellation path.
+
+4. The exact reported version rejection, including an additional version query
+
+GUARD response status 0x142 is preserved in the error collection and produces
+host failure result 2 through parser 0x405fc3-0x405ff7. Result handling passes
+the status to GUI text selection at 0x40a2c3-0x40a2d7.
+PE table decoding is exact:
+  status 0x142 -> index byte 2 at 0x408e3d;
+  index 2 in jump table 0x408e0c -> 0x408bd4;
+  0x408bde calls resource loader 0x404ae0;
+  0x404b21 selects IDS_ERR_STATUS_INVALID_VERSION.
+The user's reported latest/newer-version rejection matches extracted/StrUS.xml
+line 41, including the abort and safe-removal/disconnection instructions.
+
+IMPORTANT NEW DISTINCTION: after selecting this error text, 0x408c01 calls
+0x40ac40. That worker sends QUERY_VERSION as local step 9 at 0x40acab.
+Therefore QUERY_VERSION can follow a REJECTED GUARD as well as an accepted
+one. Seeing version responses or current/candidate fields is not evidence of
+successful preparation or a locked camera application.
+
+After this error handling, host result 2 selects result-table target 0x40a423.
+On the ordinary non-reconnect path, 0x40a509 calls 0x405540, which forwards to
+CloseHandle cleanup 0x406e40. No corresponding camera ABORT operation is shown
+in this branch. Host handle closure is not a proven rollback of camera state.
+
+The normal U-mode camera guard returns version rejection 0x142 when the
+candidate is not newer, before the accepted notifier. This explains why a
+same-version rerun can return versions yet remain on the usual USB screen.
+The user-visible message and passive monitoring are consistent with this code;
+they are not a captured packet transcript proving the exact exchanges occurred.
+
+5. Readiness conclusion for the requested isolated prepared-state test
+
+First GUARD window only: separately recognizable and does not reach the known
+ready notifier, but cannot accomplish the requested lock/preparation state.
+Full accepted GUARD: the relevant candidate for preparation; it changes camera
+application state. Its complete effects and standalone exit are not established
+by the host audit, so it cannot be certified under the existing no-write limit.
+Unchanged rejected package: no supported host path found that turns that
+rejection into successful preparation. Reordering the later QUERY_VERSION does
+not change the guarded candidate comparison. No package/header modification,
+version bypass, mode request, custom code, or live test was performed or supplied.
+
+The remaining useful validation is the camera-side accepted-event/exit trace,
+not repeatedly sending the first negotiation exchange. Preparation also does
+not establish access to the separate authenticated Senser memory-dump interface.

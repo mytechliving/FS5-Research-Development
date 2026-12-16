@@ -1,0 +1,133 @@
+--- a/hw/dma/cxd90014_aif.c
++++ b/hw/dma/cxd90014_aif.c
+@@ -69,6 +69,7 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/cutils.h"
++#include "qemu/units.h"
+ #include "hw/dma/cxd90014_fs5_aif.h"
+ #include "hw/core/sysbus.h"
+ #include "hw/core/irq.h"
+@@ -80,6 +81,8 @@
+ #include "system/address-spaces.h"
+ #include "qom/object.h"
+ #include "trace.h"
++
++#include "sony_fs5_iib.inc"
+ 
+ #define TYPE_CXD_AIF "cxd90014-aif"
+ OBJECT_DECLARE_SIMPLE_TYPE(AifState, CXD_AIF)
+@@ -101,6 +104,13 @@
+     bool m2m;                       /* resize unit: memory-to-memory jobs */
+     bool lv_black;                  /* no lv-source: write a black frame */
+     bool frame_sync;
++    bool fs5_vfx_iib, fs5_vfx_boot;
++    uint32_t fs5_vfx_fault, fs5_vfx_jobs;
++    uint64_t fs5_vfx_bytes;
++    char *fs5_vfx_fault_detail;
++    bool fs5_identity;
++    uint32_t fs5_identity_fault, fs5_identity_jobs;
++    uint64_t fs5_identity_bytes;
+     QEMUTimer *done;
+     qemu_irq irq[AIF_MAXCH];
+     qemu_irq done_out;              /* "done": pulse per group completion */
+@@ -117,6 +127,8 @@
+ enum { LV_NONE, LV_BARS, LV_RAMP, LV_FILE, LV_BLACK };
+ 
+ #define R(o) (s->r[(o) / 4])
++#include "sony_fs5_aif_identity.inc"
++#include "sony_fs5_vfx_iib.inc"
+ 
+ static void aif_update(AifState *s)
+ {
+@@ -317,6 +329,16 @@
+     if (!s->busy) {
+         return;
+     }
++    if (s->fs5_identity && !fs5_identity_copy(s)) {
++        return;
++    }
++    if (s->fs5_vfx_iib && !fs5_vfx_transfer(s)) {
++        if (!s->fs5_vfx_fault) {
++            timer_mod(s->done, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                      (int64_t)MAX(s->delay_us, 1u) * SCALE_US);
++        }
++        return;
++    }
+     trace_cxd_aif_done(s->base, s->busy);
+     aif_notify_frame(s);
+     if (s->lv_mode != LV_NONE && s->lv_ch >= 0 && s->lv_ch < s->nch &&
+@@ -435,6 +457,13 @@
+     AifState *s = CXD_AIF(dev);
+     memset(s->r, 0, sizeof(s->r));
+     s->busy = 0;
++    s->fs5_vfx_iib = s->fs5_vfx_boot;
++    s->fs5_vfx_fault = s->fs5_vfx_jobs = 0;
++    s->fs5_vfx_bytes = 0;
++    g_clear_pointer(&s->fs5_vfx_fault_detail, g_free);
++    s->fs5_identity = false;
++    s->fs5_identity_fault = s->fs5_identity_jobs = 0;
++    s->fs5_identity_bytes = 0;
+     timer_del(s->done);
+     aif_update(s);
+ }
+@@ -537,6 +566,12 @@
+             return;
+         }
+     }
++    if (s->fs5_vfx_boot && (!fs5_iib_bus() || s->nch != 5 ||
++        (s->base != 0xf3800000 && s->base != 0xf3900000) ||
++        s->m2m || s->frame_sync || s->lv_mode != LV_NONE)) {
++        error_setg(errp, "Invalid FS5 VFX transport configuration");
++        return;
++    }
+     memory_region_init_io(&s->mr, OBJECT(dev), &aif_ops, s, "aif",
+                           CH(s->nch));
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mr);
+@@ -551,12 +586,22 @@
+     qdev_init_gpio_in(DEVICE(obj), aif_frame, 1);
+     qdev_init_gpio_out_named(DEVICE(obj), &s->done_out, "done", 1);
+     s->done = timer_new_ns(QEMU_CLOCK_VIRTUAL, aif_timer, s);
++    object_property_add_str(obj, "fs5-vfx-iib-fault-detail", fs5_vfx_fault_detail, NULL);
++    object_property_add_bool(obj, "fs5-vfx-iib-enabled", fs5_vfx_enabled, fs5_vfx_set);
++    object_property_add_uint32_ptr(obj, "fs5-vfx-iib-fault", &s->fs5_vfx_fault, OBJ_PROP_FLAG_READ);
++    object_property_add_uint32_ptr(obj, "fs5-vfx-iib-jobs", &s->fs5_vfx_jobs, OBJ_PROP_FLAG_READ);
++    object_property_add_uint64_ptr(obj, "fs5-vfx-iib-bytes", &s->fs5_vfx_bytes, OBJ_PROP_FLAG_READ);
++    object_property_add_bool(obj, "fs5-identity-enabled", fs5_identity_enabled, fs5_identity_set);
++    object_property_add_uint32_ptr(obj, "fs5-identity-fault", &s->fs5_identity_fault, OBJ_PROP_FLAG_READ);
++    object_property_add_uint32_ptr(obj, "fs5-identity-jobs", &s->fs5_identity_jobs, OBJ_PROP_FLAG_READ);
++    object_property_add_uint64_ptr(obj, "fs5-identity-bytes", &s->fs5_identity_bytes, OBJ_PROP_FLAG_READ);
+ }
+ 
+ static const Property aif_props[] = {
+     DEFINE_PROP_UINT64("base", AifState, base, 0),      /* log only */
+     DEFINE_PROP_UINT32("nch", AifState, nch, AIF_MAXCH),
+     DEFINE_PROP_UINT32("delay-us", AifState, delay_us, 2000),
++    DEFINE_PROP_BOOL("fs5-vfx-iib-at-boot", AifState, fs5_vfx_boot, false),
+     DEFINE_PROP_BOOL("m2m", AifState, m2m, false),
+     DEFINE_PROP_BOOL("lv-black", AifState, lv_black, false),
+     DEFINE_PROP_BOOL("frame-sync", AifState, frame_sync, false),
+@@ -573,16 +618,23 @@
+     device_class_set_props(dc, aif_props);
+ }
+ 
++static void aif_finalize(Object *obj)
++{
++    g_free(CXD_AIF(obj)->fs5_vfx_fault_detail);
++}
++
+ static const TypeInfo aif_info = {
+     .name = TYPE_CXD_AIF,
+     .parent = TYPE_SYS_BUS_DEVICE,
+     .instance_size = sizeof(AifState),
+     .instance_init = aif_init,
++    .instance_finalize = aif_finalize,
+     .class_init = aif_class_init,
+ };
+ 
+ static void aif_register(void)
+ {
++    type_register_static(&fs5_iib_info);
+     type_register_static(&aif_info);
+ }
+ type_init(aif_register)

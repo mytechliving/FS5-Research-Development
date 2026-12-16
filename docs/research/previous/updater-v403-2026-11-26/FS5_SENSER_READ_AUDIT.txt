@@ -1,0 +1,107 @@
+FS5 stock Senser memory-read evidence, 2026-11-26
+Offline inspection only; no camera access, enumeration, authentication, mode
+switch, firmware execution, payload construction, or device-command script.
+
+Finding
+The stock FS5 v4.03 libsencore.so contains an implemented Senser memory-dump
+handler, an authentication-dependent command table that enables it, and a
+physical-memory mapping/read-response branch. This is concrete FS5 package
+evidence, stronger than generic PMCA source or a service-module filename.
+It does NOT prove the connected FS5 exposes an accessible authenticated USB
+service interface, that generic PMCA authentication succeeds at the required
+level, that entering/exiting it makes no persistent changes, or that reading
+an arbitrary address is safe. No live internal firmware/RAM dump was obtained.
+
+Audited native file
+firmware/unpacked-v403/firmware.tar_unpacked/0700_part_image/dev/
+nflasha15_unpacked_unpacked/lib/libsencore.so
+SHA256 71d3f8a02a0cd77c1aa5e035ee6c5dadf0dbfecf29e660b85b421166708f98b0
+Addresses below are ELF virtual addresses; Thumb symbol values have low bit 1.
+Evidence is in senser-read-evidence.txt and senser-read-gates-evidence.txt.
+The generated disassembly includes literal pools after function returns: those
+pool words must not be interpreted as executed instructions. Claims below use
+identified code paths and relocated table entries, not those pool decodings.
+
+Exact native connection to the generic PMCA interface
+1. pFunc_level_A, VA 0x57780, contains selector 0xff03 at 0x577b0; relocation
+   at 0x577b4 targets _Z10MemoryDumpPK12SenserPacket, Thumb 0x14875.
+   It also contains file control 0xff01. Tables B (0x577c8) and C (0x577e8)
+   contain neither memory dump nor file control.
+2. PMCA pmca/usb/sony.py:947 names MemoryDump=0xff03; :959-962 defines its
+   eight-byte base/size header; :1006-1011 sends that selector; :1025-1029
+   distinguishes readMemory (no appended data) from writeMemory (data appended).
+3. The native handler at 0x14874 serializes eight bytes, checks header byte 9,
+   and distinguishes request payload size greater than 8 (receive/write branch)
+   from size <=8 (read-response dispatcher at 0x134b0). An alternate path is
+   selected by bit 0x10 of header byte 9; that path was not fully audited here.
+   Do not treat the selector alone as read-only: the same selector supports writes.
+
+The PMCA-like physical-memory branch in SenserThread
+4. SenserThread at 0xfe2c has its own early branch for selector 0xff03 and
+   header-byte-9 bit 0x10 clear (0xfefa-0xff1a). PMCA's generic packet builder
+   sets that byte to zero (pmca/usb/sony.py:849).
+5. It reads the eight-byte descriptor, opens /dev/mem with flags 0x1002 at
+   0xff34-0xff42, and constructs MappedMemory with protection 3 and flags 1
+   at 0xff46-0xff5e. The constructor at 0x184bc passes those arguments to
+   mmap at 0x184ec. On this Linux ABI those are a read/write file handle and
+   PROT_READ|PROT_WRITE, MAP_SHARED mapping, even for the subsequent read branch.
+   Creating that mapping does not itself prove a persistent-memory write, but
+   it also does not impose a read-only mapping boundary.
+6. After mapping, ParseCheck is called at 0xff94. ParseCheck at 0x1301c walks
+   the active pFunc table and accepts only a listed selector. Thus the mapped
+   memory setup precedes this command-table check on this path.
+7. For request payload size >8, code at 0xffd4-0x10078 validates the remaining
+   payload against the requested size, then constructs a receive MemoryData
+   using the mapped address. It may update a trace log on that write branch.
+8. For the eight-byte read request, 0x1007e-0x1008e creates a DispatchCommand
+   for 0xf79c. That callback builds response MemoryData from the mapped address
+   and requested size, using SenserIfSend. GOT relocation 0x57710 identifies
+   SenserIfSend (GOT base 0x56e88 plus 0x888).
+   The non-special handler's read callback 0x134b0 instead uses SenserIfSndPhys,
+   identified by GOT relocation 0x5772c. This report does not fully audit that
+   alternate address-space route or all transport/logging side effects.
+
+Authentication gate
+9. WorkerThreadManager::start_authentication at 0x10aac first clears pFunc
+   (0x10ab8-0x10abe). onComplete(int) at 0x10858 selects the table according
+   to its result argument: 1 -> C, 2 -> B, 3 -> A, otherwise null.
+   Exact relocations: GOT 0x57678=A, 0x57688=B, 0x576a4=C, 0x576b4=pFunc.
+   Only completion result 3 enables the reviewed memory/file selectors.
+   This is not proof that generic PMCA authentication reaches result 3 on FS5.
+10. PMCA pmca/commands/usb.py:656-707 is NOT an isolated read command. From
+    normal MSC it calls service start and authenticate, waits for reenumeration,
+    authenticates again, and stops service in finally. Generic drivers are
+    required (:662-665,689-692). pmca/usb/sony.py:890-936 implements the vendor
+    start/stop and challenge exchanges. Their full FS5 side effects, reliable
+    exit, and externally reachable endpoints were not established in this audit.
+    A library function named senser_normal_mode_start is insufficient evidence
+    that the interface accepts these requests over normal USB mass storage.
+11. Separate native state evidence (senser-mode-state-evidence.txt) confirms
+    StoreSenserMode at 0x172b8 can invoke helper 0x17148 for /setting/sen/smode
+    or /boot/sen/smode. The helper contains remove/rmdir/mkdir, DeviceIo::write
+    and sync. LoadSenserMode at 0x17250 reads one of those paths and invokes
+    the helper for /var/.sen/.smode. This establishes state-changing functions
+    exist; it does not establish that the PMCA start/authenticate/stop sequence
+    invokes the persistent Store path. That caller/entry relationship is unresolved.
+
+Bounded normal version query
+analysis/review-2026-11-23/query_fs5_version.py only permits readiness/inquiry,
+empty INIT and QUERY_VERSION requests, and tightly checked response reads.
+Its reset is a no-op; no guard, switch, upload, file/memory command or payload
+is allowed. It writes a local exclusive-create JSON report. DATA_OUT for the
+query headers is not an arbitrary-memory write, although INIT changes transient
+protocol state. The Windows backend opens a read/write-capable SCSI handle;
+the guard constrains the actual requests. This is metadata, not an internal dump.
+This turn reviewed existing offline tests but did not rerun them or query hardware.
+
+Remaining evidence limits
+The user requested actual internal firmware/RAM reads without writes. The
+normal updater protocol reviewed to date has no demonstrated download command.
+PMCA updater-shell RMEM is a custom-camera-program feature and is outside this
+stock-interface audit. get_mem2file is a native library function, not by itself
+an exposed USB command. Downloaded firmware packages and SD-card media are not
+dumps of this camera's installed NAND or its current volatile RAM.
+The stock Senser implementation is now a justified research lead. Its accessible
+USB path, authentication level, state changes, permitted physical address ranges,
+read-side effects (including MMIO), and recovery behavior remain unverified.
+No conclusion of impossibility or absence of all native read interfaces is warranted.

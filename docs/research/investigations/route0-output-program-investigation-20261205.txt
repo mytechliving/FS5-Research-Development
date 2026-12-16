@@ -1,0 +1,144 @@
+Native RC output-compression program investigation - 2026-12-05
+
+Outcome
+Actual dispatch captures and complete original program-builder execution now
+isolate the effect of the larger uncompressed HD source allocation. Clearing
+compiled output flag+A4 changes only output transfer byte geometry and the
+output codec's first control word. It leaves the compressed input decoder,
+RC numeric controls, coefficient data and DMA descriptor structure unchanged.
+This explains why the previous capacity fix does not supply the missing pixel
+processing or establish10-bit precision. There is still no native4K10-bit clip,
+working feature patch or installer. No physical camera was accessed.
+
+Evidence selection
+Earlier resize research already traces cyclic DMA submission, request-slot
+abort/retry and the experimental command receiver waiting for its absent pixel
+consumer. That work is retained under emulator-rc-stream-trial-20261205 and
+resize-native-start-contract-20261205.txt. It should not be repeated as a new
+discovery. This follow-up instead tests the newly admitted unit295 program.
+
+The previous paused unit295 DDR contains two slot records. One retains count30,
+the other has count0; both have status0 at the observed offset. The first
+extractor incorrectly required a positive count for every slot and stopped.
+Corrected extraction v2 saves both as snapshot records, not dispatch events.
+The new replay uses actual fresh dispatch observations rather than claiming
+that these retained/possibly aborted slots are active frame witnesses.
+
+Paired disposable-QEMU observations
+Tools/fs5_camcore_trace_plugin.c adds a read-only rc_cyclic_dispatch site at
+43B9FDC2. All original64-byte text-window and register checks are preserved.
+The state6C and request148 are captured on each logged call; the first eight
+calls additionally retain the whole9000-byte program. No data edit is made by
+the plugin. Existing test harness selects diagnostic route0 before UI setup.
+One trial retains unit294/flag1; the other selects unit295/flag0 normally.
+Both use the same unchanged QEMU binary and the same observer build.
+No Record, Beaune peer or asynchronous completion injection is used.
+
+Compressed trial:
+  Analysis/route0-program-compressed-qemu-20261205
+  session camera-session-20261205T192838Z-icj1boz9
+  119 requests,80 virtual-start calls,40 actual cyclic-dispatch calls
+  trace SHA153f087b4ca39299a75ddc15924f80f84eecbe081045131d5f4cd19a49a850e9
+Unit295 trial:
+  Analysis/route0-program-unit295-qemu-20261205
+  session camera-session-20261205T193053Z-ixxe3wvd
+  121 requests,81 virtual-start calls,41 actual cyclic-dispatch calls
+  trace SHA8a137942f6514b6c6b3213e7495d88b3726c9b2f7b042418181ebd81fb422b87
+Both close with QEMU/camui exit0 and cleanup complete. Independent observer
+audits pass. Successful virtual-start returns are not one-to-one hardware
+dispatches and do not establish completion.
+
+Independent comparison checks eight paired dispatches,240 paired strips.
+Within each request pair, only words6C (capacity1037312->2073600) andA4
+(output compression1->0) differ. Input flag58 remains1. Each30-strip program
+differs in exactly170 bytes, all within output address/width/gap fields and
+the output codec control words. Every other byte of the paired9000-byte
+captures agrees, including input commands, decoder records, numeric RC words,
+descriptors, burst budgets, coefficients and unused retained program bytes.
+
+Per-strip native fields:
+  input: 64 bytes/line,1856-byte gap,1242 lines; unchanged
+  compressed output:64 bytes/line,1856-byte gap,540 lines
+  uncompressed output:128 bytes/line,3712-byte gap,540 lines
+  output strip offsets advance64 or128 bytes respectively
+  decoder record:[0,64,1242,0,0], unchanged
+  encoder record:[0,64,540,0,0] -> [1,64,540,0,0]
+The source/extent checks from the previous paused trial remain separate from
+these new dispatch-time observations. No matched sensor frame is established.
+Audit: Analysis/route0-output-program-comparison-20261205.json.
+
+Complete native program construction
+The observed builder vtable44054988+10 selects original43B9FAE8. New tool
+Tools/replay_route0_rc_program_builder.py executes that whole constructor,
+including its original helpers and kernel address converter4004EA84. It does
+not reconstruct serialized commands and copy them back as inputs. It starts
+every output byte poisoned withA5, retaining only484 coefficient-input bytes
+atprogram+8520. The current and linked neighbor program are private buffers.
+
+The dispatch-time request is restored explicitly to its construction phase:
+  +100: mode selector1 from observed expanded request+C4, replacing width64
+  +104/+108/+10C:0, replacing compilation counters/index
+The constructor derives the30 strips and mode itself. Three import words and
+the verified60-byte kernel converter come from the separately hashed paused
+unit295 DDR. No unobserved external call return is supplied.
+
+Final v6 covers two captured field phases in each trial: four native baselines
+plus eight private output-flag controls,12 cases total. Each case executes
+2531-2626 distinct original instruction windows, including10 in the kernel
+converter. All8372 native-written program bytes match their capture in each
+baseline. Coverage includes8320 required command/descriptor/table bytes;
+unused padding staysA5 and is not counted as matching native output.
+The constructor also writes16 bytes of the linked neighbor's preamble; these
+agree with the independently captured neighboring program's first descriptor.
+
+For each phase, changing only the output flag in either captured request
+reproduces the other trial's generated output byte-for-byte. Its capacity
+word does not need to change inside this compiler; the actual capacity guard
+and native allocation are upstream and were verified separately. These
+private controls are not evidence that a smaller live allocation is safe.
+
+The constructor writes0 toF388E018 and immediately reads it back at43B9F396.
+Original instructions store that read into a temporary stack word before
+return. The isolated register page starts poisoned; the only permitted read
+must equal the preceding native write. This is explicitly a private register
+shadow, not a read of physical hardware or an asynchronous status fixture.
+There are no other permitted MMIO reads/writes and no completion or IRQ.
+
+Final receipts:
+  Analysis/route0-rc-full-builder-replay-20261205-v6/result.json
+  Analysis/route0-rc-full-builder-audit-20261205.json
+Independent audit checks all twelve output files, write coverage, poisoned
+padding, retained coefficients, neighbor preambles, configuration readbacks,
+and four cross-direction flag/phase comparisons.
+
+Retained harness failures
+v1 used the post-construction width64 as a mode selector; native validation
+correctly rejected it. v2 accidentally read a total-counter row as a hit,
+before replaying code. v3 lacked the linked neighbor buffer that original
+construction also writes. v4 adds that private buffer and passes12 cases.
+v5's new strict read observer exposes the immediateF388E018 readback omitted
+by the retained pseudocode. v6 accounts for that readback explicitly and
+passes. These are harness findings, not physical firmware defects.
+An initial static selection included43B9F6FE, an interior call site; the exact
+entry selector rejected it. No neighboring function was mislabeled as it.
+
+Practical boundary and next work
+The native uncompressed output contract is now reproducible without copying
+its commands. Two bytes per output pixel do not establish10-bit4:2:2 packing.
+Input remains compressed; the existing emulator sensor writes synthetic8-bit
+luma and does not implement the native compressed YC format. None of this
+supplies an EBC decoder, calibrated resampling arithmetic or Beaune encoding.
+Use the new complete-constructor harness to examine the input-format and
+precision paths and the corresponding4K requests. Repeating the already
+identified command-receiver wait is not sufficient progress toward the goal.
+
+Reproduction from workspace root; use fresh output paths
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/build_camcore_trace_plugin.py --output NEW-observer --sites Analysis/route0-output-program-sites-20261205.json
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --output NEW-compressed --observer NEW-observer --setup-selects 9 --setup-delay 5 --route-override 0
+Repeat with --source-output-compression 0 --source-output-unit 0x295 for the
+uncompressed native allocation, using another fresh output directory.
+python Tools/audit_ccnr_qemu_observer.py --trial NEW-trial --output NEW-audit.json
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_route0_rc_program_builder.py --trials NEW-compressed NEW-unit295 --output NEW-replay --mutate-output-compression
+python Tools/audit_route0_full_builder.py --replay NEW-replay --output NEW-replay-audit.json
+The paired Tools/audit_route0_output_programs.py uses the retained named
+trials. A reproduction needs its two paths/receipts changed explicitly.

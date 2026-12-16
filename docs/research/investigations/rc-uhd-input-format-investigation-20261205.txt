@@ -1,0 +1,176 @@
+Sony FS5: retained UHD RC construction, format controls and source bounds
+2026-12-05. Emulator/offline work only; no physical camera operation.
+
+Outcome
+The complete original RC constructor reproduces a retained UHD lane program,
+including all 8,648 bytes it writes. A 27-case HD/UHD control matrix and its
+independent audit pass. Clearing input compression produces commands extending
+beyond the declared source buffers even though the native constructor returns
+zero. This excludes a flag-only input change as a valid modification of these
+captured requests. It does not establish the cause of earlier recording stalls.
+There is still no native working 4K 10-bit clip or validated feature installer.
+
+Sources and distinction between captures
+The two HD field phases come from actual dispatch-time QEMU observations:
+  Analysis/route0-program-compressed-qemu-20261205
+  camcore trace SHA256
+  153f087b4ca39299a75ddc15924f80f84eecbe081045131d5f4cd19a49a850e9
+The UHD source is the existing sequential physical RAM dump:
+  Camera Ram Dumps/fs5-qfhd-2398-100m-SDCard-after-rec.bin
+  SHA256 1bf5f2f5a88f2f8b6cbc130553c7abac5edba2276b82055388ff68fe47f02712
+It was read from disk, not reacquired from the camera. Sequential RAM is not
+an atomic dispatch or source-frame witness.
+
+Tools/extract_retained_uhd_rc.py follows the actual handle9 object43E7FBE8
+slot pointers. Reusing the HD slot addresses would select another handle in
+this dump. The two retained handle9 slots are:
+  slot0 43FA350C, program8A1BF180, builder pointer0, status0, count31
+  slot1 43FA33A4, program8A1B5980, builder43FA5588, status0, count31
+State is43FA5108. Only slot1 has the retained builder context used in replay.
+Both slots carry lane mode2. They are alternate request slots, not evidence
+that two image lanes executed or completed. The first progress description
+of two lanes was corrected after inspecting these mode fields.
+
+Both requests describe input pitch3904x2160 and output pitch3840x2160, with
+1984x2160 output geometry. Input compression is1, output compression0.
+Output endpoint property2 uses native address60000000. This is the firmware's
+non-DDR endpoint selection, not an allocated SD recording output buffer.
+The two program source addresses differ; their common geometry does not prove
+frame ownership. The retained expanded global request at43F0EA10 and its
+242-byte short coefficient input at43F59158 are also extracted. Sign-extending
+the121 coefficients reproduces the separate484-byte compiled coefficient area;
+this is a consistency check, not execution of the earlier request compiler.
+
+Extraction receipt:
+  Analysis/retained-uhd-rc-programs-20261205/result.json
+  SHA256 5aaec166aed16cd580aa028af538bd61a971ac1c57395f4580575a7a7f636937
+Retained slot1 program SHA256:
+  1dee1464ba4ed6a60370a6961da83b9346a0a02ca1dba738173f38a6d16af4f9
+
+Complete native replay
+Tools/replay_route0_rc_program_builder.py now accepts retained strip counts
+beyond30 and explicit isolated word overrides at54/58/A0/A4. It records the
+request bytes actually read. Existing defaults and original instruction
+checks remain. Original43B9FAE8 and its helpers execute; commands/descriptors
+start poisoned, with only the declared484 coefficient-input bytes retained.
+Mode selector1 and zero pre-compilation counters are restored explicitly.
+The observed original request compiler43970934 maps expanded selector7 to
+compiled selector1 plus lane mode2; the retained UHD request has that mode.
+The request compiler itself is not replayed in this result.
+
+The UHD baseline matches all8,648 native-written bytes, including8,596
+essential descriptor/command/table bytes and the16-byte neighbor preamble.
+The two HD baselines each match8,372 bytes, totaling25,392 baseline bytes.
+Generated UHD program SHA256, with untouched padding deliberatelyA5:
+  f5b4b5b323de502ac5f603ed66fee504f8a978e8650d36b2b95fe40c8023ad92
+The full-file generated and captured hashes differ because unused padding is
+poisoned. Only actual native-written bytes are called a baseline match.
+
+There is one original configuration write/readback atF388E018 per case. It
+uses an explicit private shadow of the preceding native write, not an IRQ,
+completion status, pixel result or physical register fixture. Original kernel
+address conversion executes ten instruction windows. All27 cases use2,412
+to2,627 distinct original instruction windows, with no external call return
+substituted. The pinned Unicorn engine is unchanged.
+
+Control matrix
+Tools/probe_rc_input_output_formats.py runs nine cases for each of the two HD
+phases and the retained UHD slot, totaling27 cases and819 strip cases:
+  native baseline;
+  all four combinations of input58/outputA4 compression values0/1;
+  field54 values0/2 and fieldA0 values0/2, separately from native value1.
+These are private constructor inputs below API validation and allocation.
+Successful construction is not proof that each numeric code is a supported
+live format or that a corresponding physical source exists.
+
+For the tested geometry, field54 values0/2 clear bit1 of command+28.
+FieldA0 value0 clears bit3; value2 leaves the native program unchanged.
+Only those per-strip control bytes change. Input/output DMA geometry and
+codec records are otherwise identical for these format-field controls.
+Native43BA198A additionally depends on horizontal step1000; this observed
+bit mapping must not be generalized to other scaling ratios.43BA0942 supplies
+the output field's zero/nonzero bit. Neither result assigns a bit-depth or
+chroma-subsampling meaning to the numeric fields.
+
+For HD, each compression flag changes170 program bytes on its respective
+side. Input and output changes are disjoint; their combined result is exactly
+the union. The numeric RC controls stay unchanged. Transfer pitch doubles
+from1920 to3840 bytes when the relevant compression flag changes1->0.
+
+UHD needs explicit strip-edge handling. Its native first input command reads
+128 bytes per line, with decoder record[0,128,2160,15,0]. Disabling input
+compression instead reads136 bytes at source+120, decoder[1,68,2160,0,0].
+The native first output command writes136 bytes, encoder[1,68,2160,0,0].
+Enabling output compression writes128 bytes, encoder[0,128,2160,0,15].
+Middle compressed output strips retain128-byte transfer widths with crop
+records[0,128,2160,1,15]. The final strip has its own60-pixel boundary.
+
+Input-only UHD changes total154 bytes; output-only changes216. These remain
+disjoint and combine exactly, but input compression also changes the final
+strip's two RC input-size words from00400870 to003C0870: width64 becomes60.
+These are command offsets44/50, absolute program offsets27E4/27F0. Other
+numeric RC words are unchanged. The initial audit wrongly generalized the
+HD invariant and rejected this pair. Its source/failure receipt are retained
+in Analysis/rc-input-output-audit-initial-20261205. The corrected audit checks
+these two exact words rather than permitting arbitrary numeric differences.
+
+Source-buffer implications
+The independent audit computes an address envelope directly from every input
+command: address + line_bytes + (line_bytes + gap) * (line_count - 1).
+It compares the highest exclusive byte offset with the request's declared
+single source capacity. These are address spans, not summed transfer counts
+or a fresh allocator/ownership proof.
+
+Fixture              Input flag  Declared capacity  Exclusive end  Excess
+HD, either phase     1                 2,820,096      2,384,640         0
+HD, either phase     0                 2,820,096      4,769,280 1,949,184
+UHD retained slot1   1                 9,276,416      8,430,784         0
+UHD retained slot1   0                 9,276,416     16,861,560 7,585,144
+
+The native constructor returns0 in all these private cases. Therefore that
+return cannot be used as source-capacity validation. A real uncompressed
+input path would need compatible upstream pixels, allocation and ownership,
+as well as the correct edge geometry. Enlarging an output buffer alone does
+not provide those conditions. No captured request or RAM evidence is edited.
+
+Validation and retained artifacts
+Final matrix: Analysis/rc-input-output-format-controls-20261205/result.json
+  SHA256 a8429a8b3db729a86195bd97fe7b267bad2e2d3950c1ad972ef3308cc9baffaf
+Final audit: Analysis/rc-input-output-format-audit-20261205-v2.json
+  checks all27 output binaries, native-written coverage, exact final requests,
+  poison, coefficients, neighbor preambles, immediate register readbacks,
+  input/output independence, format bits, edge words and source envelopes.
+Negative controls: Analysis/rc-input-output-audit-controls-20261205-v2.json
+  all three rejected: unexpected numeric height, inconsistent decoder crop,
+  and a write into unused padding. Payload hashes and cached command records
+  are updated consistently in each private negative case; rejection is not
+  merely a stale hash failure. Temporary copies are removed after each check.
+HD regression: Analysis/route0-rc-full-builder-replay-20261205-v7/result.json
+  and Analysis/route0-rc-full-builder-audit-20261205-v7.json:12 cases pass,
+  four native baselines and four opposite-direction program comparisons.
+Python compilation checks pass for all five new/changed tools.
+
+The first standalone UHD probe is retained under
+Analysis/retained-uhd-rc-full-replay-20261205. The27-case tool supersedes that
+ad hoc invocation with a reproducible pinned harness. An initial static
+selection guessed43970A98 as an entry; exact-entry selection rejected it,
+and the successful extract selects43970934 only. No neighboring function was
+mislabeled. The older audit without extent checks and its matching source
+remain; use the-v2 audit for current conclusions.
+
+Reproduce from workspace root with fresh output paths
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/extract_retained_uhd_rc.py --output NEW-UHD
+The matrix tool explicitly pins the retained named extraction/trial paths.
+To use a newly extracted directory, update that input path deliberately.
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/probe_rc_input_output_formats.py --output NEW-MATRIX
+python Tools/audit_rc_input_output_formats.py --replay NEW-MATRIX --output NEW-AUDIT.json
+python Tools/check_rc_format_audit.py --replay NEW-MATRIX --output NEW-NEGATIVE-CONTROLS.json
+
+Remaining work
+Trace the upstream producers and semantics of the separate format fields,
+and identify the compressed YC pixel contract. These compiler controls do not
+establish10-bit precision. The emulator still lacks calibrated YC decode,
+RC/CCNR pixel processing, and Beaune picture/codec execution. Both hardware
+execution and source precision must be demonstrated before a10-bit clip or
+camera feature installer is called working. No QEMU hardware model is changed
+in this follow-up, and no new full-system recording trial is claimed.

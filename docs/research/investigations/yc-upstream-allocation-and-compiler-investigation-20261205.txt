@@ -1,0 +1,180 @@
+Native upstream allocation, compiler and output-register investigation
+2026-12-05. Emulator/local evidence only; no physical camera access.
+
+Outcome
+A coherent HD source configuration now passes the running firmware's upstream
+capacity check in QEMU: native unit2D9 supplies8,294,400 bytes and source
+compression0 requires4,928,256. All208 observed upstream submissions compile,
+construct and start successfully. The downstream RC reader receives the same
+addresses, capacities and compression0. This fixes the previously measured
+allocation mismatch for this bounded guest trial. It is not a pixel-processing
+model, functioning10-bit encoder, camera patch or clip. No Record was requested.
+The QEMU hardware model and its original binary are unchanged.
+
+Inputs and continuity
+Preceding report: yc-upstream-submission-investigation-20261205.txt.
+AV-CAM SHA50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+QEMU SHA78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3.
+Unicorn SHAbbbe274bd7163d37fbf30cc3d294f3070160c96c6ea4e2fe98e24b4201792212.
+Native DMM tests reuse the older emulator snapshot:
+  Analysis/emulator-ccnr-source-trace-20261204/after-arm-failure/ram.bin
+  SHA5da2d701034b1f006f4871a263153e6f934ff4153e0f6747d7f6198615cba965.
+They are not claims about present camera RAM or current guest ownership.
+
+Native allocation search and simultaneous controls
+Tools/probe_sdf_dmm_pools.py executes original kernel allocation/getter/free
+functions. Each unit starts in a separate private VM. Existing owners are
+never released. Six units return normally:
+  297 ->2,820,096 bytes (baseline);
+  298,299 ->FFFFFEFF (unavailable in this retained state);
+  29A ->640 bytes (not suitable);
+  2D7 ->9,276,416 bytes;
+  2D8 ->2,073,600 bytes (too small).
+Receipt: upstream-yc-native-unit-admission-20261205.json.
+
+Tools/probe_upstream_yc_pool_sequence.py tests coexistence in ONE private VM.
+Three requested2D7 buffers yield only two at8D000000/8D8D8C00; the third
+allocation fails. The receipt has passed=false and preserves that result.
+Three2D9 buffers succeed at9C000000/9C7E9000/9CFD2000, each8,294,400 bytes.
+All three owners stay allocated until the complete sequence is checked;
+they do not overlap. Only these newly allocated handles are then freed.
+54,904 nonrelocated module bytes and original kernel memory routines match;
+every executed instruction matches the verified loaded code, including its
+captured relocations. The2D9 sequence covers890 instruction windows.
+Receipts: upstream-yc-unit2d7-simultaneous-20261205.json and
+upstream-yc-unit2d9-simultaneous-20261205.json. A successful older-state
+sequence alone does not establish availability under all runtime loads.
+
+New disposable-guest source selection
+Tools/patch_emulated_ccnr_route.py adds bounded input-side options. It still
+requires the exact original36-byte HD source record, checks original code and
+neighbors, pauses only its owned guest and resumes it in cleanup. The new
+trial declares three writes:
+  diagnostic43F03DA4:0->5, explicitly selects the existing route4;
+  HD record43F032B4+8: compression1->0;
+  HD record43F032B4+4: unit297->2D9.
+These data writes occur before startup UI completes. No allocation extent,
+reported capacity, instruction or completion is replaced. Output-side record
+unit294/flag1 remain stock in this experiment. The original firmware obtains
+the larger input buffers through its normal allocation path. This helper is
+not a physical-camera installer. It accepts2D9 only with input flag0.
+The observer audit independently reconstructs each write and translation.
+An earlier output-unit295 trial still passes the updated audit unchanged.
+
+Full-QEMU paired trials
+  yc-upstream-stock-compiler-qemu-20261205:
+    109 callbacks,218 upstream budget/compiler/program/start/submit returns;
+    all return0. Native required2,702,592 <= declared2,820,096,flag1.
+    101 downstream compiler pairs and100 cyclic RC dispatches.
+  yc-upstream-unit2d9-uncompressed-qemu-20261205:
+    104 callbacks,208 upstream budget/compiler/program/start/submit returns;
+    all return0. Native required4,928,256 <= declared8,294,400,flag0.
+    95 downstream compiler pairs and94 cyclic RC dispatches.
+Neither run observes the upstream budget-rejection branch. Both guests pass
+heartbeat, exit cleanly (QEMU/camui0), and have zero bad original text windows
+or register reads. The read-only observer is unchanged between the two runs.
+Stock verifies273,694 memset calls; modified190,247 (first1,000 logged).
+
+Modified destinations are8D000000 and8D7E9000, versus stock887C9000/88A79800.
+All eight complete downstream RC input snapshots agree with the corresponding
+source addresses, capacities and format flags. This identifies a coherent
+producer/reader configuration, not completed writes or image ownership.
+Actual paused-guest DMM owner getters were not run in this new trial.
+
+Stock setup-09.png showsE:61:44; the modified final screenshot does not show
+that label. Both display the existing synthetic gray/color-bar preview. One
+label's absence at one saved instant does not prove the error is resolved or
+that native pixels were produced. No recorded clip is present.
+
+Trace digests:
+  stock7bb4ba7e519e33e49de5aca67763c73b571ad562fb977f79479d978915595896
+  modified7f4851e59549d69700b2f5631a2b9c3af727fa02fa12ec06cc3cf71931b13bc6
+Audits: yc-upstream-stock-compiler-audit-20261205.json,
+yc-upstream-unit2d9-uncompressed-audit-20261205.json,
+yc-upstream-unit2d9-uncompressed-chain-20261205.json.
+
+Actual compiler and native replay
+43964AB4 ->43967D44 ->4396D3C8 is the upstream compiler path. The manager's
+synchronous return site43967EE0 preserves the caller stack and hardware-state
+pointer. Eight complete input/return pairs are captured for each trial.
+Tools/replay_upstream_request_compiler.py executes the whole original compiler.
+All16 cases match280 generated request bytes;48 unwritten bytes are preserved
+from the observed ENTRY, not copied from the desired returned request.
+Those caller-owned ranges areCC..D3,F0..F3,F8..FB,104..107,10C..117,130..13F.
+
+The coefficient destination is hardware, not ordinary RAM: state+18 resolves
+toF3884000 orF3984000. The observer deliberately refuses MMIO reads, so its
+coefficient snapshot is null. Native43B9EE46 writes121 sign-extended taps to
+bank+10..1F0 (484 bytes). Replay maps explicit private register shadows and
+records all121 original writes at43B9EE56, with zero hardware reads. Values
+match signed16-bit source taps independently. They are NOT QEMU MMIO readback,
+pixel computation, asynchronous completion or codec evidence.
+
+Native stock and modified replays pass;546 distinct original instruction
+windows and1,936 coefficient writes are checked across16 calls. Independent
+audit rejects altered coefficient addresses, prepared requests and instruction
+bytes for each run. Receipts:
+  yc-upstream-stock-compiler-replay-20261205-v2.json
+  yc-upstream-unit2d9-compiler-replay-20261205.json
+  yc-upstream-request-compilers-audit-20261205.json
+The first harness incorrectly expected coefficient RAM and failed all eight
+cases before native execution. Its receipt/source are preserved. It also
+mapped the original image page by page; mapping that contiguous image once
+removes substantial harness overhead. The first audit's request negative
+control replaced an already-zero byte with zero, so its own rejection check
+failed; it now flips a bit. These were harness failures, not firmware failures.
+
+Program constructor and native start
+The observed program object's vtable44054928+10 resolves to43B9FAE8, the
+original RC constructor also used downstream. Upstream uses mode0 and one
+lane-width strip (968 or952), unlike cyclic mode1/64-pixel strips. Its
+program-return snapshots show the actual generated program before start.
+The generic dispatch site4396C1A4 also sees downstream calls; do not attribute
+all319/303 dispatch hits to upstream. Upstream-specific return/start counts
+are218/208 and provide the correct scope.
+
+Resource start target43B9E18A is recovered from original Thumb instructions;
+the retained Ghidra export does not contain that exact entry. It marks the
+last prepared slot state4 and calls43B9F6D6. That invokes program-vtable+0,
+4396D114, which programs source/output registers from the generated program.
+This last path is statically resolved from original instructions/vtable data;
+the whole4396D114 method has not yet been independently replayed here.
+
+Paired native program differences
+The first matching program for each lane differs by12/10 bytes respectively.
+Native output DMA fields at1A98/1A9C/1AA0 change destination, line length and
+remainder. Modified lane lengths are1936/1904 bytes, exactly2*968 and2*952.
+Each line plus remainder is3968 =1984*2, versus2176 in the compressed case.
+Left destination0D000070 includes the56-pixel offset at two bytes/pixel;
+right0D000800 includes offset56+968. This arithmetic is not bit-depth proof.
+Program5CC0 changes0->1,5CC4 becomes968/952, and prior14/2 side fields clear.
+Receipt: yc-upstream-paired-program-differences-20261205.json.
+
+Tools/replay_upstream_output_registers.py executes original43B9F35E and
+43B9F064 with those captured programs/hardware states: eight leaf calls pass,
+64 configuration writes and eight readbacks. The formatter control reaches
+F388C024/F398C024 (0->1); its width reachesC028 (968/952). Output DMA channel1
+usesF38812A0/F39812A0 for the address,12A4 for line length,12A8 for remainder.
+Every readback must equal a preceding native write in the same private shadow;
+no initial status, completion, IRQ or pixel result is provided. The first leaf
+attempt rejected an original configuration readback; its failed receipt is
+retained, and the corrected v2 explicitly records those eight readbacks.
+Receipt: yc-upstream-output-register-replay-20261205-v2.json.
+
+Reproduction; use fresh output paths
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/probe_upstream_yc_pool_sequence.py --state Analysis/route0-hd-native-unit-admission-20261205.json --unit 0x2d9 --count 3 --output Analysis/NEW-pool.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --observer Analysis/yc-upstream-compiler-observer-20261205 --setup-selects 9 --setup-delay 5 --route-override 4 --source-input-compression 0 --source-input-unit 0x2d9 --output Analysis/NEW-guest
+  python Tools/audit_ccnr_qemu_observer.py --trial Analysis/NEW-guest --output Analysis/NEW-guest-audit.json
+  python Tools/inspect_yc_front_trace.py --trial Analysis/NEW-guest --audit Analysis/NEW-guest-audit.json --output Analysis/NEW-chain.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_upstream_request_compiler.py --trial Analysis/NEW-guest --output Analysis/NEW-compiler.json
+  python Tools/audit_upstream_request_compilers.py --replays Analysis/NEW-compiler.json --output Analysis/NEW-compiler-audit.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_upstream_output_registers.py --trials Analysis/NEW-guest --output Analysis/NEW-registers.json
+
+Next
+Verify current guest source owners under a paused capture and complete the
+upstream program/start-to-hardware contract. The captured upstream programs
+now identify actual output DMA and formatter registers. Model native source
+delivery and sample representation without substituting the synthetic preview
+for processed pixels. Larger storage and two transfer bytes per pixel do not
+establish10-bit4:2:2. Full4K operation, Beaune encoding, SD-card output and all
+remaining GOALS.txt features still need verified implementations.

@@ -1,0 +1,41 @@
+--- a/hw/misc/cxd90014_regfile.c
++++ b/hw/misc/cxd90014_regfile.c
+@@ -27,6 +27,7 @@
+ #include "qemu/cutils.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "trace.h"
+ 
+ #define TYPE_CXD_REGFILE "cxd90014-regfile"
+ OBJECT_DECLARE_SIMPLE_TYPE(CXDRegfileState, CXD_REGFILE)
+@@ -116,6 +117,21 @@
+                             GUINT_TO_POINTER((guint)w)));
+     g_hash_table_insert(s->regs, GUINT_TO_POINTER((guint)w),
+                         GUINT_TO_POINTER(nv));
++    /* Passive FS5 CCNR observation. Preserve all fallback behavior. */
++    hwaddr pa = s->base + w;
++    if ((pa == 0xF3850500 || pa == 0xF3950500 || pa == 0xF3A50500) &&
++        (nv & 1)) {
++        uint32_t r[6];
++        const unsigned offsets[] = { 0x024, 0x028, 0x400, 0x420,
++                                     0x4a0, 0x4a4 };
++        hwaddr block = w - 0x500;
++        for (unsigned i = 0; i < ARRAY_SIZE(offsets); i++) {
++            r[i] = GPOINTER_TO_UINT(g_hash_table_lookup(s->regs,
++                       GUINT_TO_POINTER((guint)(block + offsets[i]))));
++        }
++        trace_cxd_fs5_ccnr_start(pa - 0x500, nv, r[0], r[1], r[2],
++                                 r[3], r[4], r[5]);
++    }
+     qemu_log_mask(LOG_UNIMP, "%s: wr%u 0x%08" HWADDR_PRIx " = 0x%" PRIx64
+                   "\n", s->name, size, s->base + off, v);
+ }
+--- a/hw/misc/trace-events
++++ b/hw/misc/trace-events
+@@ -506,3 +506,6 @@
+ 
+ # FS5 VPH AIF observation only; no DMA model implied.
+ cxd_fs5_vph_aif_start(unsigned ch, uint32_t ctrl, uint32_t addr, uint32_t size, uint32_t gap, uint32_t lines) "ch%u start ctrl 0x%x addr 0x%08x size 0x%x gap 0x%x lines %u"
++
++# Passive FS5 CCNR fallback-register observation.
++cxd_fs5_ccnr_start(uint64_t base, uint32_t ctrl, uint32_t r024, uint32_t r028, uint32_t r400, uint32_t r420, uint32_t r4a0, uint32_t r4a4) "base 0x%08" PRIx64 " ctrl 0x%x r024 0x%x r028 0x%x r400 0x%08x r420 0x%08x r4a0 0x%08x r4a4 0x%08x"

@@ -1,0 +1,49 @@
+FS5 saved memory probes: verified artifact and kernel-page comparison
+Local date: 2026-11-27 America/New_York
+
+Both user-acquired binaries contain exactly4096bytes. Independently computed
+SHA256 values match their companion JSON manifests and the supplied console
+transcript. Each manifest reports complete_transfer=true and error=null.
+No camera command, USB access, or acquisition-script operation was performed
+for this review. Original binaries and manifests were preserved.
+
+FIRST PAGE
+File: Sony-PMCA-RE-master/fs5-ram-probe-v5.bin (relative to workspace)
+Reported requested interval: 0x80000000..0x80000fff inclusive
+SHA256: 237048e692bb0cce6b6c86b17f06d66b522115f9cf9a3acc441785aff519c923
+The first512bytes contain mixed data, including116zero bytes and noFF.
+The remaining3584bytes are allFF. The page does not equal the first4096bytes
+of the user's saved flash image. No format/meaning was established for the
+first512bytes, and the FF tail's origin remains unknown.
+
+KERNEL PAGE
+File: Sony-PMCA-RE-master/fs5-kernel-probe.bin
+Reported requested interval: 0x80038000..0x80038fff inclusive
+SHA256: 4cabf8f1e8bd3dc55be27d5e2c22d3fb13a4bebecf63b05b6647e7ef8d6ed330
+ALL4096bytes exactly match file offset0 in the extracted main vmlinux.bin
+from both stock v4.03 and v4.02. These are full byte comparisons, not merely
+matching signatures or hashes of a short header. The user-supplied memory
+map independently labels0x80038000 as the beginning of Kernel text.
+
+This strongly identifies the probe's content as the kernel prefix and
+supports the reported read of the kernel page at0x80038000. The page is
+shared by both inspected firmware versions, so it cannot distinguish them.
+
+Stock comparison files, relative to fs5-research:
+firmware/unpacked-v403/firmware.tar_unpacked/0700_part_image/dev/nflasha3_unpacked_unpacked/vmlinux.bin
+firmware/unpacked-v402/firmware.tar_unpacked/0700_part_image/dev/nflasha3_unpacked_unpacked/vmlinux.bin
+Both source files are3278336bytes; their full hashes are in the JSON report.
+
+EVIDENCE LIMITS
+The manifests and user transcript provide the acquisition/address claims.
+This offline review did not capture bus traffic or independently issue those
+reads. It verifies the saved data and its correspondence to known content.
+A successful page is not evidence that the complete1GiB mapped region can
+be read, that FF is meaningful memory everywhere, or that a larger capture
+would be a consistent snapshot of a running system.
+Manifest elapsed durations0.004s/0.003s are reported helper measurements,
+not independently measured USB timings. No acquisition timestamp is present
+in either manifest; filesystem mtimes alone do not authenticate capture time.
+
+Structured evidence: 20261128T030125508332Z-probe-review.json
+Reproducible offline verifier: review_saved_probes.py

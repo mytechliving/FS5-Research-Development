@@ -1,0 +1,194 @@
+Sony PXW-FS5: internal UHD 10-bit modification review
+November 23, 2026, America/New_York
+
+The objective
+
+The intended outcome is an actual camera modification that records genuine
+3840x2160 10-bit video internally, either through a temporary RAM patch or a
+firmware change. Establishing the stock limitation is only baseline work.
+The handoff specifies XAVC-L/AVC Long GOP in MXF on SD, initially 29.97p at the
+100 Mb/s class, with 10-bit 4:2:0 and 4:2:2 candidates. This review follows that
+target; XAVC S/MP4 and XAVC HS/HEVC are different paths.
+
+The updater is a useful access lead. A fresh guarded query to the attached FS5
+successfully used Sony's normal mass-storage updater service and returned 4.02.
+Offline inspection also identifies the FS5 updater's body-library loading
+mechanism and a native memory-dump function. These are concrete starting points
+for developing camera access. They are not yet a verified RAM-patching session
+or an implemented 10-bit recording feature.
+
+No modified recording configuration has been tested on the camera in this review.
+
+What was reviewed and reproduced
+
+The full research folder was inventoried: approximately 10,230 files and 3.43 GB
+at the initial snapshot, including original Python dependencies and Git metadata.
+All six project documents, the handoff, the 24 top-level analysis scripts, main
+firmware traces, existing top-level JSON reports, and relevant reference code
+were reviewed. All 39 unique core document/source URLs were accounted for in
+source-checklist.json, with successful checks and retrieval limits distinguished.
+
+This is a complete folder inventory and targeted engineering review, not a claim
+to have reconstructed every instruction in all firmware images or manually
+audited every line of bundled dependencies and third-party projects.
+
+Actual results:
+
+- Source firmware/codec hash checks passed.
+- The 135 stock helper-rate cases and six synthetic UHD 10-bit SPS/MXF descriptor
+  comparisons passed in a new, working .venv-review environment.
+- Eighteen separate SPS controls passed: nine at UHD and nine at DCI dimensions.
+- All six regional BK4 profiles passed checksums in both releases; their 19,068
+  property values per profile were unchanged between v4.02 and v4.03.
+- Syntax parsing passed for all 24 scripts; structure parsing passed for the 21
+  existing top-level analysis JSON reports. This is not full functional coverage.
+- Windows sees one FS5, VID:PID 054c:0a75. Its SD card is accessible on F:, exFAT,
+  Online and read-only according to Windows. The eleven existing MXFs all declare
+  Full HD 10-bit 4:2:2. No UHD clips were available; no new recordings were made.
+- A separately reviewed, restricted live version diagnostic passed. It allowed
+  only SCSI readiness/inquiry and empty-body INIT (0x01) / QUERY_VERSION (0x20).
+  Current version returned: 4.02. The camera remained in normal mass-storage mode.
+
+Sony updater investigation
+
+Inspected the supplied official package at:
+  [local path removed]
+
+Its Windows Authenticode signature validates as Sony. Its embedded payload was
+extracted offline without launching the EXE. The embedded FirmwareData DAT is
+byte-for-byte identical to the Mac DAT already used for the extracted v4.02
+research. This ties the existing static analysis to the supplied Windows update.
+
+The protocol's known operations are initialization, package guard checks, version
+query, mode switch, firmware transfer, completion and state query. This is an
+update service, not an exposed general-purpose debugger or arbitrary RAM-write
+API. Merely launching Sony's GUI does not establish recorder-memory access.
+
+The stronger lead lies on the camera side: the update components load a body
+library through GetBody/ReleaseBody and call its Execute method. The community
+PMCA updater-shell approach uses a replacement body library and an empty normal
+firmware component to run custom code through this kind of mechanism. The exact
+FS5 loader/callback ABI, package acceptance, execution and return-to-normal
+behavior still need to be established before treating that as a working FS5 route.
+
+The FS5 libupdaterufunc.so also exports get_mem2file. Static inspection shows a
+read-only /dev/mem mapping and output-file creation. That supplies evidence of a
+native memory-dump primitive; no direct USB command exposing it has been proven.
+
+The transferred PMCA checkout has no ready FS5 model header. Its generic updater
+helper also mounts /setting read/write automatically and exposes shell, file and
+backup writes. It is unsuitable as a narrowly scoped first diagnostic without
+adaptation. Its dedicated memory operation is RMEM, not a ready memory-write API.
+
+Updater execution is another environment boundary: access there does not prove
+that the normal recorder and Beaune pipeline are running or that a temporary
+patch survives returning to normal recording mode. Official update availability
+also does not establish recovery if a failed change prevents that mode starting.
+
+See updater-audit.txt for the exact binary, loader and ABI evidence, and the last
+section of reference-audit.txt for the community updater-shell implementation.
+
+What matters for a real recording patch
+
+1. The UHD frame surface is the main unresolved image-quality question. Its
+   producer, sample depth, stride, packing and AIF transfer must preserve 10-bit
+   data before Beaune. HD 10-bit and external RAW demonstrate other paths, not
+   necessarily this UHD encoder input. Metadata changes cannot recover bits
+   already discarded upstream.
+
+2. The encoder command is only partly mapped. The stock helper at av-cam.bin
+   0xcc2c4 selects profile 100 for the tested UHD configurations. New inspection
+   shows that caller 0xcd010 subsequently applies conditional profile/rate/color
+   processing before submission. The 135 cases exhaust the helper's quality
+   table, not all possible final commands. Control origins and reachable values
+   remain unresolved; this is a new tracing lead, not proof of a hidden setting.
+
+3. The transport is now narrowed to file offsets:
+     0xcd174 -> 0x560baa -> 0xc829c -> 0x55c218
+   The middle routine copies the 64-byte command. The next task is to identify
+   the receiver and map real stock commands to Beaune's normalized profile,
+   chroma and depth record. The Beaune parser's synthetic 10-bit fields alone
+   do not supply those ARM-side patch offsets.
+
+4. The successful emulator cases run sequence/header generation and serializer
+   hooks. They do not encode any pixels. Matching MXF tags were supplied by test
+   hooks, so their agreement is a useful consistency check, not discovery of a
+   stock enabled UHD 10-bit recorder. HRD rates are declarations, not measured
+   video bitrate. The native helper's 150/200 labels currently select a roughly
+   50 Mb/s fallback; the separate synthetic headers can declare 150/200.
+
+5. Generic High10/High422 AVC-in-MXF syntax and Sony XAVC conformance are separate.
+   Sony's later QFHD Long422 operating points provide useful comparisons, but no
+   source establishes that the proposed 10-bit 4:2:0 candidate conforms to an
+   applicable XAVC operating point. It can be investigated as experimental AVC
+   in MXF while that compatibility question is resolved.
+
+Relevant recent Sony work
+
+The reported successes are real research leads. The A7S III maintainer reports
+a tester's 3840x2560 10-bit 4:2:2 HEVC clip and remaining mode-transition issues.
+A7 IV research reports temporary open-gate changes. ZV-E10 work includes a real
+factory-service Bayer still capture, while continuous movie acquisition remains
+unverified. These are maintainer-reported results, not clips decoded here.
+
+Their methods are informative: model checks, expected-byte guards, native helpers,
+sensor/scaler/buffer changes, and controlled capture validation. Their actual
+helpers, addresses and hardware assumptions do not transfer directly to FS5's
+32-bit ARM/Beaune MIPS path. The examined newer kits' "read-only" steps can upload
+and execute helpers, so those labels must not be confused with passive USB reads.
+
+Corrections to preserve in future research
+
+- Sirius/CXD90009 is described by the cited hardware research as a front-end DFE,
+  not the main BIONZ SoC. A DFE-name difference does not establish a different
+  primary processor. The updater's crypto-family name alone is also insufficient
+  to establish the complete hardware architecture.
+- The transferred .venv and reconf-fs5.toml contain prior-machine paths. The new
+  .venv-review works; original launchers still reference the transferred .venv.
+- The exact ITU citation in the trace is stale; the source checklist includes
+  the working 2024-edition URL and notes the newer edition.
+- Normalized instruction equality and string/xref presence are leads, not proof
+  of equal semantics or reachable hidden modes. The original Windows filesystem
+  comparison also has a known case-collision artifact; use its corrected report.
+
+Next concrete engineering milestone
+
+Build an FS5-specific, bounded diagnostic access method before an encoder patch:
+finish the updater-body ABI/package checks, define a minimal response/read-only
+payload with no settings mounts or flash operations, and establish how execution
+and memory access relate to normal recording. At the same time, capture the final
+encoder command offline and finish the producer/packing trace. This determines
+which actual bytes or configuration fields a recording experiment would change.
+
+Once those pieces exist, the first recording experiment should stay at the
+handoff's narrow 3840x2160 29.97p/100 Mb/s target. Validate decoded picture essence
+against a controlled high-precision source, its AVC/MXF consistency, indexing,
+measured video-essence bitrate, and sustained operation. Merely finding nonzero
+low bits after lossy decoding is insufficient evidence of preserved precision.
+
+Artifacts and primary sources
+
+  firmware-audit.txt                 Reproductions, command trace, limitations
+  updater-audit.txt                  Official package and camera-side loader
+  reference-audit.txt                Upstream results, code and access methods
+  sources-audit.txt                  Specifications and corrections
+  code-and-camera-audit.txt          Host tools and actual live operations
+  camera-version-query.json         Fresh live 4.02 protocol result
+  camera-readonly-summary.json       Windows/card baseline
+  offline-uhd-probe.json             Full reproduced emulator output
+  source-checklist.json              All 39 core source URLs and review status
+  file-inventory.csv                 Folder coverage and core source hashes
+
+Sony FS5 stock format baseline:
+https://www.sony-asia.com/electronics/support/professional-camcorders-handheld-camcorders/pxw-fs5/software/mpengb00000075
+Sony QFHD Long422 operating-point comparison:
+https://pro.sony/s3/2019/04/30161723/A-new-XAVC-operating-point-for-advanced-media-architectures-EN.pdf
+SMPTE AVC-in-MXF mapping:
+https://pub.smpte.org/doc/st381-3/20130729-pub/st0381-3-2013.pdf
+Recent model-specific camera result:
+https://github.com/ArcaneLantern/a7siii-open-gate-test
+Updater transport/helper source:
+https://github.com/ma1co/Sony-PMCA-RE
+
+No camera firmware, recording settings, RAM patch, license or media contents were
+changed. Work added local review artifacts and a separate Python environment.

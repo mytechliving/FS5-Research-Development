@@ -1,0 +1,65 @@
+FS5 AV-CAM profile input follow-up: configuration getter and secondary index
+2026-12-06; read-only follow-up against the hash-matched v4.03 AV-CAM image
+
+Image
+Base 0x43541000; size 12,014,616 bytes; SHA-256
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+The source is Camera Firmware Dumps/unpacked-local/nflasha3_unpacked_unpacked/av-cam.bin.
+
+Configuration key 0x00570004 is read through a generic lookup path
+
+At 0x4360E08A, `LDR r0,[0x4360E180]` loads the literal at file offset
+0x000CA180. Its four source bytes are 04 00 57 00 (little-endian
+0x00570004). At 0x4360E08C, `BL 0x43A9CFFC` calls the configuration
+accessor. `0x4360E090 LDRB r3,[r0,#1]`, `AND #0xF0`, and comparisons
+at 0x4360E096/0x4360E09A read its returned value to choose profile 77 or
+100; no store to the configuration object occurs in this caller.
+
+The generic getter path is present in the recovered AV-CAM listing:
+- FUN_43A9CFFC initializes a local result, obtains the configuration
+  manager, calls FUN_43A9D0D4, and records error state 5 if that call fails
+  (0x43A9D008-0x43A9D024).
+- FUN_43A9D0D4 calls FUN_43A9D07E. On success, it loads the matched
+  record's word at +4 into the output location (0x43A9D0D4-0x43A9D0EE).
+- FUN_43A9D07E iterates manager-provided records and compares each record's
+  first word with the requested key (0x43A9D07E-0x43A9D0C4); it returns
+  the record when matched, subject to a nonzero byte at record+0x0C.
+
+This confirms that FUN_4360E010 reads an existing configuration record.
+It does not locate the code that creates/sets record 0x00570004 or prove
+which UI/menu path can change it. The getter can return a record established
+elsewhere in the camera configuration system.
+
+Secondary-table selector index +0x1A18
+
+A literal search of the complete recovered v4.03 AV-CAM pseudocode export
+finds one explicit reference to object+0x1A18: FUN_4360D2C4 reads it at
+0x4360D33A as an 8-byte table index. That index selects the entry from the
+secondary table. The function reads entry bytes +1 through +4; when object
+byte +0x458 != 6, entry byte +2 replaces sequence-record byte +0x0B and
+entry byte +3 replaces byte +0x39 (0x4360D346-0x4360D48A). Entry byte +1
+also indexes a later configuration-derived 12-byte record used to update
+other packet fields. A writer for object+0x1A18 was not found in this
+recovered pseudocode; this bounded negative search does not rule out writes
+hidden by untyped pointer copies, indirect calls, or code outside the
+recovered export.
+
+Conclusion
+The two overrides are distinct inputs: key 0x00570004 supplies a generic
+configuration value consumed by FUN_4360E010; object+0x1A18 indexes a
+separate table used earlier by FUN_4360D2C4. Neither source's producer or
+user-visible meaning is currently established. Do not infer that profile
+122, the config key, or the table index alone controls actual 10-bit pixels.
+
+Next targets
+1. Resolve configuration record creation/update APIs and all references to
+   key 0x00570004 across AV-CAM plus service/configuration modules.
+2. Trace object initialization and copies that may populate +0x1A18; identify
+   the owning parameter block and any table index labels.
+3. Join those producers through FUN_4360F4AC / FUN_4360E498 to the command-0x11
+   packet, then verify Beaune's depth/chroma setup and emitted SPS.
+
+Evidence sources: Previous Research/analysis/av-cam-v403-2026-11-28/exports/
+disassembly.txt and decompiled/av_cam_00.c, av_cam_05.c; hash-checked binary
+literal at file offset 0x000CA180. No patch, firmware, camera, emulator
+hardware model, or recording was changed or validated by this follow-up.

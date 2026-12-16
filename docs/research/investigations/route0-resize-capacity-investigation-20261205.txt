@@ -1,0 +1,127 @@
+Native route0 resize capacity and driver investigation - 2026-12-05
+
+Outcome and scope
+The native HD field-capacity rejection is reproduced and removed in disposable
+QEMU by selecting an existing larger DMM unit before source initialization.
+This is not a working camera patch, a completed pixel transform, or a sample
+clip. All four full guest trials use the unchanged QEMU binary, nine Select
+presses to pass startup UI, diagnostic route0, no Record and no Beaune peer.
+The physical camera was not accessed. Existing synthetic sensor behavior is
+not native capture proof. GOALS.txt remains unfulfilled.
+
+Native request and budget
+4386AEBC calls437DED04 with compact request ImageParam+66C. The builder
+constructs expanded workspace43F0EA10 and coefficients43F0EC78. At437DF190,
+r1 is the sum of output extent lengths, r2 is required capacity, and r3 is
+the output compression flag. Output property2 bypasses this check; the tested
+requests do not use property2. Required capacity is width*height for flag1,
+or twice that area otherwise. This accounting alone does not establish pixel
+packing, source precision, or10-bit4:2:2. All tested inputs retain flag1.
+The original short-memory branch437DF194 logs job_RCV_dataset_main's memory
+size error and returns before43964C60. No guard instruction was patched.
+
+The independent audit matches compact-to-expanded request copies, native
+registers, same-stack calls and submit returns. Builder prologue consumes96
+bytes; the submit wrapper/manager add104 bytes. Saved original disassembly
+and retained pseudocode identify these boundaries. Workspace at builder entry
+is prior state, so the audit uses the actual compact r1 request there and the
+new expanded workspace only at later sites.
+
+Paired full-QEMU results
+Trial under Analysis                             Capacity   Required  Calls
+route0-src-compressed-qemu-20261205               1037312    1036800    122
+route0-src-uncompressed-qemu-20261205             1037312    2073600    117
+route0-unit295-uncompressed-qemu-20261205         2073600    2073600    121
+
+Compressed baseline: all122 reach submission;82 return0 and40 return7.
+Flag-only uncompressed: all117 take the native rejection; zero submissions.
+Unit295 plus flag0: all121 reach submission;81 return0 and40 return7.
+The three receipt audits and paired comparison pass. Negative controls with
+altered native required size, altered capacity and a false rejection branch
+are independently rejected after their test hashes are updated. These checks
+verify the arithmetic/control-flow invariants, not merely unchanged hashes.
+
+Emulator-only edit
+Tools/patch_emulated_ccnr_route.py pauses its owned guest, checks the original
+AV-CAM image and text, resolves original diagnostic object via GOT slot440B0908,
+and changes native diagnostic byte43F03DA4 from0 to1 to select route0.
+Optional HD source-format record43F032B4 edits clear output flag+14 and replace
+unit+10 from294 to295. The exact36-byte original record is required, every
+write is declared, unchanged neighbors and all original text are checked,
+and QEMU is resumed in cleanup. No extent address or claimed capacity is
+overwritten. The original application obtains its own allocations.
+Unit295 selection is allowed only together with flag0. This helper is not
+an installer and must not be represented as a tested physical-camera patch.
+
+Original allocator admission and paused ownership
+An independent private replay of retained emulator DMM code admits units294,
+295,296,297 and2D9. Their returned lengths are1037312,2073600,1037312,2820096
+and8294400. Unit2DA returnsFFFFFEFF in this state. Each case starts independently;
+only its newly allocated handle is freed. No existing owner is released.
+This does not establish simultaneous capacity. The first launch used the
+wrong contract JSON and stopped on missing 'passed' before allocation; the
+correct native-unit-compression contract produced the retained result.
+
+The unit295 full guest was paused at2026-12-05T19:15:57Z and all1GiB DDR read
+through the existing read-only observer, then resumed and closed cleanly.
+RAM SHAafd8409a2358591af36e99c69519113bd4b337a713591a9ea60d8ac0ad80145a.
+Original native getters verify the final snapshot across146 instruction
+windows and54904 nonrelocated module bytes. The actual owner-table limit is
+575 inclusive, read from control3F0F16AC+8, not the1024 capacity of the handle
+bitfield. There are68 active owners. Three native unit295 owners match final
+ImageParam objects and each has one2073600-byte extent:
+  handle08B8 owner3F14DD38 extentA6C00000 ImageParam43F589D4
+  handle08BC owner3F14E358 extentA7000000 ImageParam43F56CB4
+  handle08C6 owner3F14F2A8 extentA6DFA400 ImageParam43F5A6F4
+The other two ImageParam objects have invalid handleFFFF and cleared outputs
+at this instant. No direct address overlap with these selected extents occurs
+among the active owners checked. Some unrelated native units use addresses
+outside captured DDR (e.g.C0000000); their alias relationships are unresolved.
+The auditor initially assumed all extents were DDR and1024 owner records;
+both assumptions caused explicit failures and were corrected from original
+getter instructions and retained data. No camera or QEMU failure followed.
+This paused ownership result does not retroactively establish every earlier
+request's ownership lifetime or a matched sensor frame.
+
+Downstream driver and status7
+route0-unit295-driver-qemu-20261205 repeats the allocation setup with a15-site
+read-only observer.101 request submissions pair exactly:68 have nonzero slots
+and33 return no slot. Slot objects43FA3674 and43FA37DC are observed34 times
+each. Every null-slot branch returns7 without program building. Every admitted
+branch calls43970934, returns0, calls original virtual target4396A418, returns0,
+then returns0 from43964C60. This identifies the downstream admission limit;
+it does not prove completed DMA, error recovery, or the physical recording
+stall's cause.4396A418 can return0 without a completed hardware operation.
+
+Channel descriptor43FA5108 starts with1035E and F388xxxx register addresses,
+including F3881000 and command interfaceF3886018. This corresponds to the
+existing emulator RC0 register family. Earlier src_ site/file names were
+provisional labels for the shared resize path; do not infer that this running
+request uses the separate F30A SRC0 engine. The recorded128-byte window
+extends beyond the first channel descriptor; its last words must not all be
+attributed to that same channel without a recovered structure boundary.
+
+Observed display and remaining work
+The saved unit295 final display shows a uniform green image, XAVC1080/60i50
+and E:61:44. It is not usable imagery. Increasing capacity removes one native
+check failure but does not provide the missing compressed-input conversion.
+Next, trace the native F388 request program through DMA dispatch and slot
+retirement, keeping actual hardware completion separate from simulated
+transport. The selected input remains compressed. CCNR/RC pixel computation,
+source precision and Beaune picture/codec execution remain unresolved.
+No native4K10-bit sample, validated feature patch or executable installer exists.
+
+Reproduction from workspace root (use fresh output paths)
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/build_camcore_trace_plugin.py --output NEW-observer --sites Analysis/route0-src-observer-sites-20261205.json
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --output NEW-trial --observer NEW-observer --setup-selects 9 --setup-delay 5 --route-override 0
+For flag-only append --source-output-compression 0.
+For larger native unit append --source-output-compression 0 --source-output-unit 0x295 --capture-final-ram.
+python Tools/audit_ccnr_qemu_observer.py --trial NEW-trial --output NEW-observer-audit.json
+python Tools/audit_route0_src_requests.py --trial NEW-trial --observer-audit NEW-observer-audit.json --output NEW-budget-audit.json
+wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/audit_route0_dmm_snapshot.py --trial NEW-trial --output NEW-owners.json
+The deeper driver observer uses Analysis/route0-resize-driver-sites-20261205.json.
+python Tools/audit_route0_resize_driver.py --trial NEW-driver-trial --observer-audit NEW-driver-audit.json --output NEW-driver-path.json
+Tools/check_route0_resize_budget.py checks the retained three named trials.
+Tools/probe_sdf_dmm_pools.py uses the retained emulator admission receipt as
+--state and sdf-resize-native-unit-compression-contract-20261205.json as
+--contract, both under Analysis; --units accepts the six tested native IDs.

@@ -1,0 +1,207 @@
+FS5 stock UHD source construction, native allocation and downstream RC
+2026-12-05. Emulator/local evidence only. Goal remains incomplete.
+
+Outcome
+-------
+Native menus now reproducibly select XAVC 2160/30p 60 Mb/s in disposable QEMU.
+Original AV-CAM request/compiler/start paths execute successfully. Eight UHD
+source constructions match their synchronous captures; eight full hardware
+starts reproduce 680 observed register transactions. The complete downstream
+RC construction now also matches eight synchronous UHD dispatches on both lanes.
+No native pixel conversion, 10-bit precision, successful recording or encoded
+sample is established. The UHD LCD shows stock status text on black. No camera
+was contacted and no Record command or Beaune codec peer was used.
+
+The exact compression-off upstream requirement is 16,865,280 bytes. This is
+larger than both stock upstream unit2D7 and the known downstream unit2DA.
+Changing capacity or a compression flag alone would not produce a valid patch.
+It is NOT established that disabling this compression is required for10-bit
+recording, or that this capacity failure caused the earlier camera stall.
+
+Inputs and scope
+----------------
+AV-CAM SHA256 50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+QEMU SHA256 c94ef30741ec0bb51f1ff53af0e76b68f34ec790f403b8fa1205cd3c10fcbf83
+DMM SHA256 f17e63d6847a0a7e319d6878f907786d374c13228cd2719d2271db89e5743f13
+Config SHA256 8d683316002303c0d157b4e284fa3db8f1ed4e2f1ee077176c9fc2e98e54da88
+ARM replay library SHA256
+bbbe274bd7163d37fbf30cc3d294f3070160c96c6ea4e2fe98e24b4201792212
+
+The existing runtime-CPU QEMU repair is used; this milestone adds no hardware
+model change and no firmware instruction or data patch. NAND writes from native
+menus are disposable snapshots. Completed guest sessions all report clean QEMU
+and CamUI shutdowns. Each paused RAM file is1GiB and has a capture receipt/hash.
+
+New observation controls
+------------------------
+The read-only observer can wait for an explicit host marker before collecting.
+It logs a separate armed record before any hit, preserving consecutive hit/MMIO
+sequences. This avoids filling bounded observation quotas during HD startup.
+The launcher records menu scripts, key responses, timestamps and PNG hashes.
+Tools/emulator_menu_action.py only contacts the owned trial's localhost CamUI.
+Automated receipts are independently checked, including eight menu key actions.
+
+After nine startup Select presses, the native sequence is:
+menu, down, right, select, select, up, select; wait10s; menu; arm observer.
+The final LCD reads XAVC2160/30p60. Native source record43F0326C contains
+000f7008d70200000100000f70080000d902000001000000000000000000000000000000
+Source input unit2D7/compression1 and downstream unit2D9/compression1 are copied
+normally. ImageParam route is4; the source geometry is3840x2160.
+
+Three full guests and retained capture mistakes
+-----------------------------------------------
+Analysis/yc-uhd-native-menu-qemu-20261205:
+  Manual menu investigation,600s standby. Logging reaches independent per-site
+  caps; do not infer full-chain pairing beyond those caps. The retained live
+  prefix is verified to be an exact prefix of the completed trace by
+  yc-uhd-initial-prefix-audit-20261205.json.
+Analysis/yc-uhd-native-source-qemu-20261205:
+  Automated native menus,12s standby;92 upstream submissions and46 callbacks.
+  RAM SHA0bbe131ebe2230f9773e7b039e0bd3776d47a8715417a30ef5edfd492baa8cb5.
+  Trace SHA856eb77a898c7768011bb2b6ab450ba34b58a4a7bceb4120172e32d0fbfd2f4c.
+  Prefix site was named front_build_prefix, which logged ordinary state but
+  missed the extended prefix field handler. No prefix replay uses this trial.
+Analysis/yc-uhd-prefix-source-qemu-20261205:
+  Corrected front_construction_prefix label;88 paired upstream submissions.
+  Trace SHAe36bc7e3c494e70a02fac6cf02c2cf80747efe7227965da81cdb57e9ef2c7f30.
+  The builder now rejects the mistaken label for437DF3BA.
+
+Upstream constructor entry capture now filters F388C000/F398C000 before its
+eight-case quota, avoiding downstream entries consuming that quota. Slot
+captures extend from344 to360 bytes, including the native ready word at+164.
+The first manual trial predates those changes; its mixed entries are retained.
+
+Native ownership and capacity
+-----------------------------
+yc-uhd-native-owner-audit-20261205.json executes original DMM getters against
+paused RAM. It verifies54,904 nonrelocated module bytes and146 instruction
+windows,77 active owners and four matching ImageParams. Source extents are:
+  unit2D7 handle11F2: physical8D000000,9,276,416 bytes;
+  unit2D7 handle1207: physical8D8D8C00,9,276,416 bytes.
+No selected extent overlaps another active native owner. This is ownership at
+the paused snapshot, not a historical frame-completion or precision witness.
+
+Eight original437DF3BA->437DF6EA replays reproduce all212 generated request
+bytes with the remainder poisoned. Four private descriptor flag0 controls
+retain the captured extent and change only generated byteB0. Unlike the HD
+case, UHD pitch remains3904 and height2160 in both compression modes:
+  compression1:3904*2160 =8,432,640 bytes; stock capacity9,276,416 fits.
+  compression0:3904*2160*2 =16,865,280 bytes; stock capacity does not fit.
+Unit2DA's16,588,800 bytes are276,480 short even if that unit could be allocated.
+The independent audit checks419 original instruction windows and rejects
+changed capacity, instruction and private-pitch receipts. Replays stop before
+the capacity branch; no allocation, function result or completion is supplied.
+
+Native unit/pool assessment
+--------------------------
+The original DMM configuration is parsed using the bionz-x-research repository
+helper. Its kernel byte-fill and unsigned-division imports are explicitly
+modeled for parsing. Original DMM alignment/footprint instructions execute
+separately; independent arithmetic checks their30 instruction windows/results.
+Tools/dependencies/pyelftools-0.32-py3-none-any.whl is a pinned local pure-Python
+dependency; no global Python environment was replaced. Initial attempts found
+elftools and pip absent in the WSL analysis venv; the local wheel resolves that.
+
+Stock ruleB8,48MiB parent:
+  two3EF source leaves,9,276,416 bytes each;
+  one43F auxiliary wrapper,29,360,128 bytes;
+  one3F0 leaf,2,073,600 bytes.
+Original aligned footprint49,988,608; spare343,040 bytes.
+Growing only both3EF leaves to16,865,280 requires65,168,384 bytes, exceeding
+the parent by14,836,736. The wrapper is not spare RAM: this paused state has
+unit8125A at8E832000/4,718,592 and unit2FC at8F2B2000/7,680,000 within it.
+Its ruleFD also defines other children; absence of an owner now does not prove
+those children are unnecessary during recording.
+
+Stock ruleB6 has three16,588,800-byte3F3 leaves, total49,766,400. Growing all
+three to the measured upstream size requires50,595,840, exceeding48MiB by
+264,192. Neither arithmetic variant changes any active or persistent table.
+
+Original native allocation attempts in independent copies of the paused UHD
+state reject the first request for units2DA,2C9,2DB and2FE withFFFFFEFF. Thus
+none supplies the requested two simultaneous buffers in this state. No existing
+owner is freed. Recorded extent/rule visits show all four48MiB type2 parents
+already partitioned; unit2FB also owns a96MiB region at93000000. The failures
+are state-specific and do not prove impossibility under another allocation
+lifetime or fully validated layout. Retained failed receipts remain failed.
+
+Complete upstream program/start chain
+------------------------------------
+Eight4396D3C8 compiler baselines match280 generated request bytes and121
+coefficient writes each.48 request bytes remain explicitly caller-owned.
+Eight4396C1A4->43B9FAE8 constructions and original caller continuations return
+normally.316 program bytes/call match, including every one of the192 bytes
+consumed by4396D114. All360 captured slot bytes match, including ready+164=1.
+Audit checks2,347 AV-CAM and6 kernel instruction windows and rejects four
+altered-evidence controls. Import context still comes from the separately
+hashed HD capture identified in each construction receipt.
+
+Eight complete4396D114 starts execute the original liro lock and reproduce
+all680 native device accesses:424 stores,248 immediate write/readbacks and
+eight captured initial interrupt masks.524 AV-CAM and57 liro windows pass;
+five altered-evidence controls are rejected. Rebuilt, poisoned-padding programs
+also reproduce every access when fed directly into start. Changing line bytes
+is rejected at the actual F38812A4 store. These are register transactions, not
+evidence of DMA completion or of the hardware's pixel semantics.
+
+Fresh synchronous downstream UHD chain
+--------------------------------------
+The same completed trace contains eight resize-program constructor pairs and
+eight RC cyclic dispatches, alternating F388E000 and F398E000. The helper now
+selects its private formatter register page from the captured lane state.
+It no longer assumes every downstream call uses F388E000.
+Twenty-two43970934 request cases pass, including eight native baselines and
+fourteen private field/flag controls. Twenty-two chained43B9FAE8 cases pass.
+Each native program has31 strips,8,648 generated command bytes and484 expanded
+coefficient bytes: all9,132 match the actual dispatch.8,596 essential command
+bytes are covered. Sixteen neighbor-preamble bytes are separately identified.
+The audit rejects changed coefficients, poisoned padding and UHD strip height.
+UHD cases do not claim equality with the older independent HD controls.
+The updated helper also re-executes all18 earlier HD chained cases. Its
+independent audit retains all16 exact earlier-control comparisons. Legacy
+prefix, upstream constructor/start and undeferred observer audits also pass.
+
+The native expanded request has input compression1 and output flag0. Its
+output DDR extent count is0; the first output DMA program address is60000000.
+This is not an allocated16MiB output surface or proof of a stored pixel format.
+The meaning/processing of that hardware path needs further executable evidence.
+The earlier UHD mismatch from separate retained globals/slots is preserved;
+these new synchronous calls match without reconstructed crop/selector inputs.
+
+Primary receipts (all under Analysis)
+------------------------------------
+yc-uhd-native-source-menu-audit-20261205.json
+yc-uhd-prefix-source-menu-audit-20261205.json
+yc-uhd-front-construction-audit-20261205.json
+yc-uhd-native-owner-audit-20261205.json
+yc-uhd-native-compiler-audit-20261205.json
+yc-uhd-native-program-audit-20261205.json
+yc-uhd-native-full-start-audit-20261205.json
+yc-uhd-constructed-start-replay-20261205.json
+yc-uhd-native-pool-budget-audit-20261205-v2.json
+yc-uhd-downstream-chain-audit-20261205.json
+
+Reproduction from workspace in WSL (use fresh output names)
+---------------------------------------------------------
+bash Tools/run-arm-replay.sh Tools/build_camcore_trace_plugin.py --sites Analysis/yc-uhd-prefix-source-sites-20261205.json --output NEW_OBSERVER
+bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --observer NEW_OBSERVER --setup-selects 9 --setup-delay 5 --defer-observer --menu-script Analysis/yc-uhd-stock-menu-sequence-20261205.json --standby-seconds 12 --capture-final-ram --output NEW_TRIAL
+bash Tools/run-arm-replay.sh Tools/replay_yc_front_construction.py --trial NEW_TRIAL --output NEW_PREFIX.json
+bash Tools/run-arm-replay.sh Tools/audit_yc_front_construction.py --replay NEW_PREFIX.json --profile uhd-stock --output NEW_PREFIX_AUDIT.json
+bash Tools/run-arm-replay.sh Tools/audit_route0_dmm_snapshot.py --trial NEW_TRIAL --upstream-uhd-stock --output NEW_OWNERS.json
+bash Tools/run-arm-replay.sh Tools/replay_upstream_request_compiler.py --trial NEW_TRIAL --output NEW_COMPILER.json
+bash Tools/run-arm-replay.sh Tools/replay_upstream_program_constructor.py --trial NEW_TRIAL --output NEW_PROGRAMS
+bash Tools/run-arm-replay.sh Tools/replay_upstream_hardware_start.py --trial NEW_TRIAL --output NEW_START.json
+bash Tools/run-arm-replay.sh Tools/replay_rc_request_compiler.py --trial NEW_TRIAL --output NEW_RC_REQUESTS.json
+bash Tools/run-arm-replay.sh Tools/replay_rc_construction_chain.py --request-replay NEW_RC_REQUESTS.json --all-lanes --output NEW_RC_CHAIN
+bash Tools/run-arm-replay.sh Tools/assess_upstream_uhd_native_units.py --prefix-replay NEW_PREFIX.json --output NEW_POOL_ASSESSMENT
+
+Remaining work
+--------------
+Maintain separate questions: actual compressed YC precision/processing, valid
+uncompressed allocation lifetime/layout, downstream hardware delivery, and
+Beaune encoding. A larger allocation or native register program answers none
+of those by itself. The current UHD control path is now reproducible enough
+to investigate actual input/output transforms without relying on mixed RAM
+snapshots. Recording completion and a decoded native4K10-bit422 sample remain
+required before a camera RAM patch or executable installer can be presented
+as working. No validated feature installer is packaged by this milestone.

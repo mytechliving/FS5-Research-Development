@@ -1,0 +1,148 @@
+av-cam.bin v4.03: legacy CSV quality and sample decompilation seeds
+Date: 2026-11-28 America/New_York
+
+Input was the actual package main_boot/av-cam.bin, opened read-only:
+  12,014,616 bytes, SHA-256
+  50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+The old v4.02 input differs:12,014,392 bytes, SHA-256
+  083368022841c26ba7f697e9b11177ababcb9aa561c679cb208b0de72da5370e.
+Do not transplant old offsets without checking v4.03 bytes.
+
+Image coordinates use base0x43541000: VA=base+fileoffset. This is not a
+verified physical-RAM mapping. Header/ARM stub evidence is separately in
+../format/. No firmware was executed or camera accessed in this crosscheck.
+
+CSV counts and quality
+----------------------
+functions.csv: 51,129 rows, no symbol names or analyst comments;7,479 sizes<=8.
+At least1,551 function starts land inside long ASCII NUL-terminated strings.
+Examples:0x728340 lies inside an ADF diagnostic string at0x728330;
+0x72A490 lies inside a diagnostic string at0x72A43A. Headerdata0x28 and
+metadata0xB4 are also incorrectly represented as functions. Three declared
+function ranges extend beyond EOF (starts0x5E59AA,0x614AF2,0x661E10).
+The function list is heuristic and unsuitable for bulk import as trusted code.
+
+strings.csv:171,012 rows.150,870 match raw UTF-8 bytes directly,13,730 more
+match after limited control-escape normalization.6,412 were not validated by
+those conversions; alternate encodings/rendering are possible, so this alone
+does not prove stale offsets. Many four-character entries are accidental code
+bytes. All four long diagnostic strings used below match v4.03 bytes exactly.
+
+calls.csv:235,139 rows.234,805 have src_fn==dst. The misleading src_fn field
+is not a dependable caller-function annotation. Use the from instruction and
+validate its actual branch. Example:from0x56AB34 is a Thumb BL to0xE2304,
+while the exported src_fn is0xE2304 itself.
+
+data_xrefs.csv:16,351 rows. It contains no references to any of the four
+selected method-name strings, despite confirmed Thumb PC-relative loads.
+The export therefore cannot be treated as a complete string-reference graph.
+
+ptr_tables.csv:3,284 rows. The first five largest candidate runs do consist
+of in-image pointer-valued words, but pointer type is not established. Both
+code and data pointers occur; odd values alone do not prove Thumb functions.
+Do not turn every pointer destination into a function.
+
+Four useful, separately checked Thumb seeds
+------------------------------------------
+File entry   Image VA     Analyst candidate name
+0x000CE4AC   0x4360F4AC   ExCodecEnc::ActivateEncode
+0x000D453C   0x4361553C   McVioCtrlEnc::ExecuteTrans
+0x000DF090   0x43620090   McPinMain::SetYcData
+0x000E2304   0x43623304   McSyncSetMode::SetHardWareInfo
+
+Set TMode=1 at these even normalized entry addresses. Names are annotations
+inferred from embedded diagnostic strings, not recovered symbols. Do not
+import a function size from the old CSV; let fresh flow analysis determine it.
+
+Fresh instruction/string evidence (all are file offsets):
+ CE4AC prologue:push.w saved registers; LDRCE62E/ADDCE634, poolCEA58,
+   resolves string76EDAF, "virtual UInt32 ExCodecEnc::ActivateEncode(...)".
+   A word atAFCCF4 equals the candidate's image VA with Thumb bit set.
+ D453C prologue:push saved registers, stack allocation; LDRD4674/ADDD4676,
+   poolD47C4 resolves string77238E, "McVioCtrlEnc::ExecuteTrans(bool)".
+   A word atAFD7F8 equals the candidate's image VA with Thumb bit set.
+ DF090 prologue:push.w saved registers, stack allocation; LDRDF0A6/ADDDF0AC,
+   poolDF354 resolves string776CEB, "McPinMain::SetYcData(...)".
+   Actual direct Thumb BL atDF50C targetsDF090.
+ E2304 prologue:push.w saved registers, stack allocation; LDRE2816/ADDE2818,
+   poolE2888 resolves string778CFF, "McSyncSetMode::SetHardWareInfo(...)".
+   Actual direct Thumb BL at56AB34 targetsE2304.
+   LDRE27FC/ADDE27FE, poolE2880 additionally resolves778B71, the diagnostic
+   mapping codec IDs0=Zima,1=Beaune,2=NONE.
+
+The first two seeds are missing from functions.csv altogether. The latter
+two are present, but their names/references were independently checked here.
+csv-crosscheck.json includes instructions, literal arithmetic, entry-pointer
+locations, branch checks, and register-clobber checks between LDR and ADD.
+sample-seeds.csv is a deliberately small import/annotation input.
+
+Code/data boundary limits
+-------------------------
+No global executable/read-only-data boundary was established. The file is not
+an ELF with section permissions; it contains ARM/Thumb code, inline literal
+pools, headers, text and pointer data. Known local boundaries are much safer:
+the supplied header review identifies header04..30 as data; the pool words
+listed above are data embedded beside valid Thumb code; method strings at
+76EDAF,77238E,776CEB,778CFF are data. Valid Thumb code also exists around68A000.
+A single cut inferred from CSV function maxima or string density would be
+misleading. Analyze flow from verified entries and retain unknown regions as
+unclassified until more evidence is available.
+
+Reproducibility
+---------------
+crosscheck_exports.py reads the input/CSVs, validates selected references with
+Capstone5.0.6, and writes exclusive-create JSON/CSV outputs in this directory.
+The reviewed input and all legacy exports were left unchanged. This output
+provides decompilation starting points, not recording-mode patches or proof
+that additional encoder capabilities exist.
+
+Additional mode errors identified during Ghidra analysis
+------------------------------------------------------
+The reported pcode location imageVA0x43BD0076 is the second half of an ARM B
+instruction at file0x68F074, inside a Thumb-to-ARM veneer. It is not evidence
+of a code/data boundary or damaged firmware. Eleven exact aligned BXpc/NOP
+patterns were found and independently decoded:
+  Nine eight-byte veneers:Thumb BXpc/NOP then one ARM B instruction.
+    file3FA0DC,3FA0E4,68F050,68F058,68F060,68F068,68F070,68F078,68F080.
+    See verified-interworking-veneers.json and.csv for exactbytes/mode spans.
+  Two twelve-byte veneers:Thumb BXpc/NOP, ARM LDRpc,[pc,#-4], then a data
+    pointer. File3FA0D0 uses literal3FA0D8 -> imageVA439F51F0; file3FA0EC
+    uses literal3FA0F4 -> imageVA439F4B0C. The final word is data, not code.
+    See verified-literal-interworking-veneers.json.
+
+A fresh scan found241 encoded Thumb B.W branches to these11 veneers, all
+individually checked with Capstone. Every veneer has at least one. No BL was
+found among those matches. The lack of incoming calls.csv entries for these
+particular veneers is therefore explained by tail branches; it is not itself
+an export defect. Whole source-control-flow reachability was not exhaustively
+validated by the encoding scan. See veneer-direct-branch-encodings.json.
+
+A separate function at file0x4465C8 / imageVA0x439875C8 has a verified Thumb
+LDR-literal/PUSH.W entry, an actual incoming BL atfile46C05A, and318 coherent
+Thumb instructions spanning660bytes throughfile44685B. Its first literalpool
+begins44685C. Decoding bytes06D19B4A atfile446600 as ARM produces
+"BMI0x4207BA20" in image coordinates, exactly matching the reported Ghidra
+warning. Correct Thumb decoding is BNE tofile446610 followed by LDR.
+This is strong evidence for a local mode correction, not a new external-code
+mapping. verified-thumb-4465c8.json contains the full bounded static evidence.
+Fresh function flow should replace the questionable old CSV1198-byte size.
+
+These findings only recommend analysis-context corrections to the local
+Ghidra database. No source firmware bytes or running-camera state were altered.
+
+Other warnings are false code discoveries rather than proven mode fixes:
+imageVA43C7DF9E/file73CF9E is the ASCII string "asin"; imageVA43D29232/
+file7E8232 is the final'b' in "[SA]Lps SetPb" beginning7E8226. Both are actual
+NUL-terminated data strings in the image. Conversely file7B523A (imageVA
+43CF623A) lies in a nontext byte region with no independently established
+function entry; this review does not recommend a mode repair there.
+See warnings-inside-data.json. Automatically inferred function counts should
+not be presented as counts of validated original source functions.
+
+The ORIL metadata word atfileC0 is43D47189. Clearing its low bit points to
+file806188, where repeated12-byte records begin with words00000000,8101B108,
+8400B0B0 immediately after diagnostic strings. These bytes do not provide a
+credible function entry; the odd metadata value should not be used as a Thumb
+seed. The record format is unverified, so no global section boundary or table
+type is asserted. Bounded evidence is
+saved in header-c0-target-inspection.json.

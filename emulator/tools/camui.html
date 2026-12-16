@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PXW-FS5 Camera Controls</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 16px/1.5 system-ui, sans-serif;
+    color: #e7e9e9;
+    background: #101213;
+    --muted: #a8afaf;
+    --accent: #aeebc5;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 50% 0, #25292a, transparent 62%);
+  }
+  main { max-width: 68rem; margin: auto; padding: clamp(1rem, 5vw, 3.5rem); }
+  header, footer, .lcd-label { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  header { margin-bottom: 1.125rem; }
+  h1 { margin: 0; font-size: clamp(1.55rem, 3.4vw, 2.25rem); line-height: 1.1; letter-spacing: -.05em; }
+  .subtitle { margin: .32rem 0 0; color: var(--muted); font-size: .9rem; }
+  .connection { display: flex; align-items: center; gap: .55rem; font-size: .78rem; color: var(--muted); }
+  .connection::before { content: ""; width: .48rem; height: .48rem; border-radius: 50%; background: #e0b975; flex: none; }
+  .connection[data-state="live"]::before { background: #8be5a7; box-shadow: 0 0 .6rem #8be5a76b; }
+  .connection[data-state="offline"]::before { background: #df8676; }
+  .outputs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: 0 0 .8rem;
+  }
+  .outputs button { padding: .4rem .8rem; font: 600 .8rem system-ui, sans-serif; }
+  .outputs button[aria-pressed="true"] { color: var(--accent); border-color: #72987c; background: #202e26; }
+  .body {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14rem;
+    gap: clamp(.9rem, 3vw, 1.65rem);
+    padding: clamp(1rem, 3vw, 1.75rem);
+    background: linear-gradient(155deg, #363a3b, #212425 53%, #1b1e1f);
+    border: 1px solid #53595a;
+    border-radius: 1.35rem;
+    box-shadow: inset 0 1px #ffffff18, inset 0 -3px #0006, 0 1.4rem 3rem #0007;
+  }
+  .monitor { min-width: 0; }
+  .lcd-shell {
+    padding: clamp(.45rem, 1.4vw, .8rem);
+    background: #0e1010;
+    border: 1px solid #090a0a;
+    border-radius: .85rem;
+    box-shadow: inset 0 1px .35rem #000b, 0 1px #ffffff18;
+  }
+  .lcd {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border: 1px solid #303435;
+    border-radius: .24rem;
+    overflow: hidden;
+  }
+  .lcd img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .lcd img[hidden], .lcd-message[hidden] { display: none; }
+  .lcd-message { position: absolute; margin: 0; padding: 1rem; color: var(--muted); font-size: .9rem; text-align: center; }
+  .lcd-label { margin: .55rem .15rem 0; font: .72rem var(--mono); letter-spacing: .08em; color: #b6bbbb; }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.2rem;
+    padding: 1.15rem .7rem;
+    min-width: 0;
+    background: linear-gradient(155deg, #242728, #191b1c);
+    border: 1px solid #141617;
+    border-radius: .85rem;
+    box-shadow: inset 0 1px .5rem #0005, 0 1px #ffffff12;
+  }
+  button {
+    cursor: pointer;
+    appearance: none;
+    display: grid;
+    place-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: .4rem;
+    color: #ecefef;
+    background: linear-gradient(#3b4142, #282c2d);
+    border: 1px solid #4e5455;
+    border-bottom-color: #171919;
+    border-radius: .5rem;
+    box-shadow: inset 0 1px #ffffff12, 0 2px 3px #000a;
+    font: 650 .82rem var(--mono);
+    touch-action: manipulation;
+  }
+  button:hover { background: #444c4e; }
+  button:active, button[data-active] {
+    transform: translateY(1px);
+    color: var(--accent);
+    background: #202b25;
+    border-color: #526e5a;
+    box-shadow: inset 0 2px 3px #0008;
+  }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .menu { width: 7.5rem; border-radius: 2rem; letter-spacing: .1em; }
+  .navigation { display: flex; flex-direction: column; align-items: center; gap: 1.2rem; }
+  .pad {
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    gap: .2rem;
+    padding: .55rem;
+    border-radius: 50%;
+    background: #131516;
+    border: 1px solid #494e4f;
+    box-shadow: 0 .25rem .25rem #0008;
+  }
+  .up { grid-area: 1 / 2; border-radius: 1.2rem 1.2rem .32rem .32rem; }
+  .left { grid-area: 2 / 1; border-radius: 1.2rem .32rem .32rem 1.2rem; }
+  .select { grid-area: 2 / 2; border-radius: 50%; font-size: .59rem; letter-spacing: -.035em; }
+  .right { grid-area: 2 / 3; border-radius: .32rem 1.2rem 1.2rem .32rem; }
+  .down { grid-area: 3 / 2; border-radius: .32rem .32rem 1.2rem 1.2rem; }
+  .arrow { font-family: system-ui, sans-serif; font-size: 1.12rem; }
+  .body-controls { width: 100%; }
+  .body-control-label {
+    margin: 0 0 .55rem;
+    color: var(--muted);
+    font: .7rem var(--mono);
+    letter-spacing: .08em;
+  }
+  .body-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .body-buttons button { min-height: 3rem; padding: .55rem .65rem; font: 600 .8rem system-ui, sans-serif; }
+  .body-buttons .record { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: .5rem; border-color: #99645f; }
+  .record::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: #ee8275; flex: none; }
+  footer { flex-wrap: wrap; margin-top: 1.1rem; font-size: .82rem; color: var(--muted); }
+  .keys { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+  kbd { color: #e1e4e4; font: .78rem var(--mono); }
+  #input-status { min-height: 1.5em; }
+  #input-status[data-error] { color: #ffb6a8; }
+  @media (max-width: 44rem) {
+    .body { grid-template-columns: minmax(0, 1fr); }
+    .navigation { flex-direction: row; gap: clamp(.6rem, 4vw, 1.5rem); }
+    .body-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .body-buttons .record { grid-column: auto; }
+  }
+  @media (max-width: 24rem) {
+    .navigation { flex-direction: column; }
+    .body-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .body-buttons .record { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>PXW-FS5</h1><p class="subtitle">Camera controls</p></div>
+    <div id="connection" class="connection" role="status">Connecting to QEMU</div>
+  </header>
+  <div class="outputs" role="group" aria-label="Display output">
+    <button type="button" data-output="lcd" aria-pressed="true">LCD</button>
+    <button type="button" data-output="viewfinder" aria-pressed="false">Viewfinder</button>
+    <button type="button" data-output="hdmi" aria-pressed="false">HDMI</button>
+  </div>
+  <section class="body" aria-label="Camera panel">
+    <div class="monitor">
+      <div class="lcd-shell">
+        <div class="lcd">
+          <img id="lcd-frame" alt="Live emulated camera LCD" hidden>
+          <p id="lcd-message" class="lcd-message">Waiting for the LCD…</p>
+        </div>
+      </div>
+      <div class="lcd-label"><span id="output-label">LCD</span><span id="lcd-size"></span></div>
+    </div>
+    <div class="controls">
+      <div class="navigation" role="group" aria-label="Camera navigation">
+        <button class="menu" type="button" data-key="menu">MENU</button>
+        <div class="pad">
+          <button class="up arrow" type="button" data-key="up" aria-label="Up">▲</button>
+          <button class="left arrow" type="button" data-key="left" aria-label="Left">◀</button>
+          <button class="select" type="button" data-key="select" aria-label="SEL/SET">SEL/SET</button>
+          <button class="right arrow" type="button" data-key="right" aria-label="Right">▶</button>
+          <button class="down arrow" type="button" data-key="down" aria-label="Down">▼</button>
+        </div>
+      </div>
+      <div class="body-controls" role="group" aria-label="Camera body controls">
+        <p class="body-control-label">BODY CONTROLS</p>
+        <div class="body-buttons">
+          <button type="button" data-key="status">Status</button>
+          <button type="button" data-key="picture-profile">Picture Profile</button>
+          <button type="button" data-key="display">Display</button>
+          <button type="button" data-key="thumbnail">Thumbnail</button>
+          <button class="record" type="button" data-key="record">Record</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <footer aria-label="Keyboard shortcuts and input status">
+    <div class="keys"><span><kbd>M</kbd> Menu</span><span><kbd>↑ ↓ ← →</kbd> Navigate</span><span><kbd>Enter</kbd> Select</span></div>
+    <div id="input-status" role="status"></div>
+  </footer>
+</main>
+<script>
+  const frame = document.getElementById("lcd-frame");
+  const lcdMessage = document.getElementById("lcd-message");
+  const lcdSize = document.getElementById("lcd-size");
+  const outputLabel = document.getElementById("output-label");
+  const connection = document.getElementById("connection");
+  const inputStatus = document.getElementById("input-status");
+  const buttons = new Map(Array.from(document.querySelectorAll("[data-key]"), button => [button.dataset.key, button]));
+  const outputs = Array.from(document.querySelectorAll("[data-output]"));
+  const shortcuts = new Map([
+    ["m", "menu"], ["ArrowUp", "up"], ["ArrowDown", "down"],
+    ["ArrowLeft", "left"], ["ArrowRight", "right"], ["Enter", "select"]
+  ]);
+  let frameUrl;
+  let frameTimer;
+  let frameRequest;
+  let output = outputs[0];
+  let inputQueue = Promise.resolve();
+
+  function setConnection(state, label) {
+    if (connection.dataset.state !== state) {
+      connection.dataset.state = state;
+      connection.textContent = label;
+    }
+  }
+
+  function hideFrame(message) {
+    if (frameUrl) {
+      URL.revokeObjectURL(frameUrl);
+      frameUrl = undefined;
+      frame.removeAttribute("src");
+    }
+    frame.hidden = true;
+    lcdSize.textContent = "";
+    lcdMessage.hidden = false;
+    lcdMessage.textContent = message;
+  }
+
+  async function refreshFrame() {
+    const request = new AbortController();
+    frameRequest = request;
+    const name = output.textContent;
+    let nextFrameUrl;
+    try {
+      const response = await fetch(`/display/${output.dataset.output}.png`, {
+        cache: "no-store",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)])
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || `${name} unavailable`);
+      }
+      nextFrameUrl = URL.createObjectURL(await response.blob());
+      const nextFrame = new Image();
+      nextFrame.src = nextFrameUrl;
+      await nextFrame.decode();
+      if (frameRequest !== request) return;
+      frame.src = nextFrameUrl;
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = nextFrameUrl;
+      nextFrameUrl = undefined;
+      frame.hidden = false;
+      lcdMessage.hidden = true;
+      lcdSize.textContent = `${nextFrame.naturalWidth} × ${nextFrame.naturalHeight}`;
+      setConnection("live", `Live ${name}`);
+    } catch (error) {
+      if (frameRequest !== request) return;
+      const message = error instanceof TypeError ? `Waiting for ${name}…` : error.message;
+      hideFrame(message);
+      setConnection("offline", `${name} unavailable`);
+    } finally {
+      if (nextFrameUrl) URL.revokeObjectURL(nextFrameUrl);
+      if (frameRequest === request) frameTimer = setTimeout(refreshFrame, frame.hidden ? 1000 : 250);
+    }
+  }
+
+  for (const choice of outputs) {
+    choice.addEventListener("click", () => {
+      if (choice === output) return;
+      output.setAttribute("aria-pressed", "false");
+      output = choice;
+      output.setAttribute("aria-pressed", "true");
+      const name = output.textContent;
+      outputLabel.textContent = name;
+      frame.alt = `Live emulated ${name} output`;
+      frameRequest?.abort();
+      clearTimeout(frameTimer);
+      hideFrame(`Waiting for ${name}…`);
+      setConnection("connecting", "Selecting output");
+      refreshFrame();
+    });
+  }
+
+  async function sendKey(key) {
+    const button = buttons.get(key);
+    const label = button.getAttribute("aria-label") || button.textContent;
+    button.setAttribute("data-active", "");
+    inputStatus.removeAttribute("data-error");
+    inputStatus.textContent = `Sending ${label}…`;
+    try {
+      const response = await fetch("/key", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({key}),
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!response.ok) throw new Error("Camera input unavailable");
+      inputStatus.textContent = `${label} sent`;
+    } catch {
+      inputStatus.setAttribute("data-error", "");
+      inputStatus.textContent = `Could not send ${label}`;
+    } finally {
+      button.removeAttribute("data-active");
+    }
+  }
+
+  function queueKey(key) {
+    inputQueue = inputQueue.then(() => sendKey(key));
+  }
+
+  for (const [key, button] of buttons) {
+    button.addEventListener("click", event => {
+      if (event.detail > 0) button.blur();
+      queueKey(key);
+    });
+  }
+
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "Enter" && event.target.closest?.("button")) return;
+    const key = shortcuts.get(event.key.length === 1 ? event.key.toLowerCase() : event.key);
+    if (key) {
+      event.preventDefault();
+      if (!event.repeat) queueKey(key);
+    }
+  });
+
+  refreshFrame();
+</script>
+</body>
+</html>

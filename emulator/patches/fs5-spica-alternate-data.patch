@@ -1,0 +1,146 @@
+--- a/hw/dma/cxd90014_aif.c
++++ b/hw/dma/cxd90014_aif.c
+@@ -104,6 +104,9 @@
+     bool m2m;                       /* resize unit: memory-to-memory jobs */
+     bool lv_black;                  /* no lv-source: write a black frame */
+     bool frame_sync;
++    bool fs5_spica_alt;
++    uint32_t fs5_spica_jobs, fs5_spica_fault;
++    qemu_irq spica_alt_out;
+     bool fs5_vfx_iib, fs5_vfx_boot;
+     uint32_t fs5_vfx_fault, fs5_vfx_jobs;
+     uint64_t fs5_vfx_bytes;
+@@ -129,6 +132,7 @@
+ #define R(o) (s->r[(o) / 4])
+ #include "sony_fs5_aif_identity.inc"
+ #include "sony_fs5_vfx_iib.inc"
++#include "sony_fs5_spica_alternate.inc"
+ 
+ static void aif_update(AifState *s)
+ {
+@@ -326,6 +330,8 @@
+ 
+ static void aif_complete(AifState *s)
+ {
++    bool spica_alternate = fs5_spica_alternate_active(s);
++
+     if (!s->busy) {
+         return;
+     }
+@@ -338,6 +344,19 @@
+                       (int64_t)MAX(s->delay_us, 1u) * SCALE_US);
+         }
+         return;
++    }
++    if (spica_alternate) {
++        enum Fs5SpicaTransfer result = fs5_spica_transfer(s);
++
++        if (result == FS5_SPICA_WAIT) {
++            timer_mod(s->done, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                      (int64_t)MAX(s->delay_us, 1u) * SCALE_US);
++            return;
++        }
++        if (result == FS5_SPICA_FAULT) {
++            s->fs5_spica_fault++;
++            return;
++        }
+     }
+     trace_cxd_aif_done(s->base, s->busy);
+     aif_notify_frame(s);
+@@ -365,6 +384,9 @@
+     s->busy = 0;
+     aif_update(s);
+     qemu_irq_pulse(s->done_out);
++    if (spica_alternate) {
++        qemu_irq_pulse(s->spica_alt_out);
++    }
+ }
+ 
+ static void aif_timer(void *opaque)
+@@ -457,6 +479,7 @@
+     AifState *s = CXD_AIF(dev);
+     memset(s->r, 0, sizeof(s->r));
+     s->busy = 0;
++    s->fs5_spica_jobs = s->fs5_spica_fault = 0;
+     s->fs5_vfx_iib = s->fs5_vfx_boot;
+     s->fs5_vfx_fault = s->fs5_vfx_jobs = 0;
+     s->fs5_vfx_bytes = 0;
+@@ -585,6 +608,9 @@
+     AifState *s = CXD_AIF(obj);
+     qdev_init_gpio_in(DEVICE(obj), aif_frame, 1);
+     qdev_init_gpio_out_named(DEVICE(obj), &s->done_out, "done", 1);
++    qdev_init_gpio_out_named(DEVICE(obj), &s->spica_alt_out, "spica-alternate-done", 1);
++    object_property_add_uint32_ptr(obj, "fs5-spica-alt-jobs", &s->fs5_spica_jobs, OBJ_PROP_FLAG_READ);
++    object_property_add_uint32_ptr(obj, "fs5-spica-alt-fault", &s->fs5_spica_fault, OBJ_PROP_FLAG_READ);
+     s->done = timer_new_ns(QEMU_CLOCK_VIRTUAL, aif_timer, s);
+     object_property_add_str(obj, "fs5-vfx-iib-fault-detail", fs5_vfx_fault_detail, NULL);
+     object_property_add_bool(obj, "fs5-vfx-iib-enabled", fs5_vfx_enabled, fs5_vfx_set);
+@@ -601,6 +627,7 @@
+     DEFINE_PROP_UINT64("base", AifState, base, 0),      /* log only */
+     DEFINE_PROP_UINT32("nch", AifState, nch, AIF_MAXCH),
+     DEFINE_PROP_UINT32("delay-us", AifState, delay_us, 2000),
++    DEFINE_PROP_BOOL("fs5-spica-alternate", AifState, fs5_spica_alt, false),
+     DEFINE_PROP_BOOL("fs5-vfx-iib-at-boot", AifState, fs5_vfx_boot, false),
+     DEFINE_PROP_BOOL("m2m", AifState, m2m, false),
+     DEFINE_PROP_BOOL("lv-black", AifState, lv_black, false),
+--- a/hw/misc/cxd90014_zma.c
++++ b/hw/misc/cxd90014_zma.c
+@@ -73,6 +73,16 @@
+ static void zma_update(CxdZmaState *s)
+ {
+     qemu_set_irq(s->irq, (s->status & R(ZMA_ENABLE)) != 0);
++}
++
++static void zma_alternate_done(void *opaque, int n, int level)
++{
++    CxdZmaState *s = opaque;
++
++    if (level && R(0x34) == 1 && !(R(ZMA_GO) & 1)) {
++        s->status |= ZMA_DONE;
++        zma_update(s);
++    }
+ }
+ 
+ static void zma_done(void *opaque)
+@@ -155,6 +165,7 @@
+     memory_region_init_io(&s->mr, obj, &zma_ops, s, "cxd90014-zma", ZMA_SIZE);
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->mr);
+     sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
++    qdev_init_gpio_in_named(DEVICE(obj), zma_alternate_done, "spica-alternate-done", 1);
+     s->done = timer_new_ns(QEMU_CLOCK_VIRTUAL, zma_done, s);
+ }
+ 
+--- a/hw/arm/sony_a6000.c
++++ b/hw/arm/sony_a6000.c
+@@ -2689,6 +2689,7 @@
+         /* FS5 Spica uses these same command/status registers and IRQs.
+          * Reuse only the explicit timer-based control hypothesis; this
+          * does not implement Spica pixels or establish frame completion. */
++        DeviceState *fs5_spica_core[2] = { NULL, NULL };
+         for (int u = 0; (s->still_capture ||
+              (s->fs5_profile && s->fs5_spica_control)) && u < 2; u++) {
+             DeviceState *zma = qdev_new("cxd90014-zma");
+@@ -2697,6 +2698,9 @@
+             sysbus_mmio_map_overlap(SYS_BUS_DEVICE(zma), 0,
+                                     0xF3810000 + u * 0x100000, -500);
+             sysbus_connect_irq(SYS_BUS_DEVICE(zma), 0, pic[GIC_ID(81 + u)]);
++            if (s->fs5_profile) {
++                fs5_spica_core[u] = zma;
++            }
+         }
+         /* still pipeline units 0xF3850000 / 0xF3950000 (GIC 74 / 75),
+          * hw/misc/cxd90014_ppu.c */
+@@ -2788,6 +2792,13 @@
+             }
+             sysbus_realize_and_unref(SYS_BUS_DEVICE(aif[i]), &error_fatal);
+             sysbus_mmio_map(SYS_BUS_DEVICE(aif[i]), 0, aifg[i].base);
++            if (aifg[i].base == 0xF3811000 || aifg[i].base == 0xF3911000) {
++                DeviceState *core = fs5_spica_core[aifg[i].base == 0xF3911000];
++                if (core) {
++                    qdev_connect_gpio_out_named(aif[i], "spica-alternate-done", 0,
++                         qdev_get_gpio_in_named(core, "spica-alternate-done", 0));
++                }
++            }
+             if (s->fs5_sensor) {
+                 fs5_sensor_attach(s->fs5_sensor, aif[i], aifg[i].base);
+             }

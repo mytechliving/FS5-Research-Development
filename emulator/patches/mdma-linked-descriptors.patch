@@ -1,0 +1,93 @@
+--- a/hw/dma/cxd90014_mdma.c
++++ b/hw/dma/cxd90014_mdma.c
+@@ -41,6 +41,8 @@
+ #include "qemu/osdep.h"
+ #include "hw/core/sysbus.h"
+ #include "hw/core/irq.h"
++#include "hw/core/qdev-properties.h"
++#include "qemu/bswap.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
+@@ -66,12 +68,15 @@
+     void *popaque;
+     uint32_t rx_left[8];
+     QEMUTimer *tx_t[8];
++    bool linked_descriptors;
++    bool linked_active[8];
++    QEMUTimer *linked_t[8];
+ };
+ 
+ static void mdma_update(MdmaState *s)
+ {
+     for (int k = 0; k < 8; k++) {
+-        qemu_set_irq(s->irq[k], (s->status >> k) & 1);
++        qemu_set_irq(s->irq[k], ((s->status | s->err) >> k) & 1);
+     }
+ }
+ 
+@@ -172,6 +177,8 @@
+         }
+     }
+ }
++
++#include "sony_fs5_mdma_links.inc"
+ 
+ static void mdma_run(MdmaState *s, int k)
+ {
+@@ -216,6 +223,7 @@
+         return;
+     case 0x10:
+         s->err &= ~v;
++        mdma_update(s);
+         return;
+     }
+     uint32_t old = s->reg[off / 4];
+@@ -236,6 +244,17 @@
+             } else {
+                 mdma_run_periph(s, k);
+             }
++        } else if (s->linked_descriptors &&
++                   ((c[2] & ~3u) || s->linked_active[k])) {
++            if (!(v & 1)) {
++                timer_del(s->linked_t[k]);
++                s->linked_active[k] = false;
++            } else if (v & (1u << 18)) {
++                timer_del(s->linked_t[k]);
++            } else if (!(old & 1) || (old & (1u << 18))) {
++                s->linked_active[k] = true;
++                mdma_linked_step(s, k);
++            }
+         } else if (v & 1) {
+             mdma_run(s, k);
+         }
+@@ -255,6 +274,8 @@
+     s->status = s->err = 0;
+     memset(s->rx_left, 0, sizeof(s->rx_left));
+     for (int k = 0; k < 8; k++) {
++        s->linked_active[k] = false;
++        timer_del(s->linked_t[k]);
+         if (s->tx_t[k]) {
+             timer_del(s->tx_t[k]);
+         }
+@@ -268,12 +289,18 @@
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->mr);
+     for (int i = 0; i < 8; i++) {
+         sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq[i]);
+-    }
+-}
++        s->linked_t[i] = timer_new_ns(QEMU_CLOCK_VIRTUAL, mdma_linked_timer, s);
++    }
++}
++
++static const Property mdma_props[] = {
++    DEFINE_PROP_BOOL("linked-descriptors", MdmaState, linked_descriptors, false),
++};
+ 
+ static void mdma_class_init(ObjectClass *klass, const void *data)
+ {
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), mdma_reset);
++    device_class_set_props(DEVICE_CLASS(klass), mdma_props);
+ }
+ 
+ static const TypeInfo mdma_info = {

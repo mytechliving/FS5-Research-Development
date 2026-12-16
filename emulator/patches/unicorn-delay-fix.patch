@@ -1,0 +1,13 @@
+diff --git a/qemu/softmmu/unicorn_vtlb.c b/qemu/softmmu/unicorn_vtlb.c
+index 25c6840..8023163 100644
+--- a/qemu/softmmu/unicorn_vtlb.c
++++ b/qemu/softmmu/unicorn_vtlb.c
+@@ -55,7 +55,7 @@ bool unicorn_fill_tlb(CPUState *cs, vaddr address, int size,
+     struct hook *hook;
+     HOOK_FOREACH_VAR_DECLARE;
+ 
+-    cpu_restore_state(cs, retaddr, false);
++    /* Backport of upstream PR 2347: do not leak delay-slot state on successful TLB fill. */
+ 
+     HOOK_FOREACH(uc, hook, UC_HOOK_TLB_FILL) {
+         if (hook->to_delete) {

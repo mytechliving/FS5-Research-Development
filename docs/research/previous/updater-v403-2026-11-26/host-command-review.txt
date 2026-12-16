@@ -1,0 +1,200 @@
+Stock Sony FS5 v4.03 Windows host: mode-switch command audit
+2026-11-26. Static PE inspection only; no binary execution or device access.
+
+Result
+
+The supplied stock updater contains a clearly identified Switch Mode command.
+Its updater-protocol command ID is 0x0030. It is carried inside a 32-byte
+updater header over the Sony vendor SCSI opcode 0x7a, using a data-out request
+followed by a data-in response. These are two different command layers; 0x30
+is not the SCSI opcode. The local GUI dispatcher selects this work as step 3,
+which is also distinct from the wire command ID.
+
+The engine prepares an empty command body, supplies the package's protocol
+version 0x0100, increments its sequence number, submits the transaction,
+interprets the response, repeats on the protocol's busy result, then closes
+its Windows device handle. Closing that handle does not reverse the camera's
+mode change. The binary path establishes host behavior, not the success,
+recoverability or current state of a connected camera.
+
+Artifact identity and evidence
+
+Input: extracted/FirmwareUpdaterEg.exe, 119,320 bytes, PE32 x86.
+SHA256: 456be842c627af7e09f94b827949e45df9bbdb2d6e2492c70b5db4a2670dc81e
+Preferred image base: 0x00400000. All code addresses below are VAs at that base.
+This host EXE is byte-identical to the v4.02 host in package-comparison.json.
+This does not make the v4.03 firmware DAT identical to v4.02.
+
+host-command-evidence.txt contains selected exact disassembly with import and
+string annotations. host-engine.asm / host-engine.json contain the parent
+reviewer's whole-text dump, PE section mapping and imports. ref_pe_inspect.py
+independently parses PE32 bytes and disassembles requested ranges with Capstone;
+it never loads the target binary as code. A request starting inside an x86
+instruction can misdecode; the evidence excerpts use verified instruction
+boundaries in the shared whole-section dump.
+
+The .text section maps RVA0x1000 to raw offset0x400. For these code addresses,
+file offset = VA - 0x00400000 - 0x1000 + 0x400. Do not apply that formula to
+data sections, which have their own mappings in host-engine.json.
+
+Direct call chain and certainty
+
+HIGH: dispatch function at0x406770 interprets a local step index using table
+0x406d8c. Entry3 targets0x4069dc, which references the literal
+"Command Switch mode execution" at0x411b58. Entry2/9 is Query Version,
+entry5 is Write Firmware, entry8 is Init, and entry10 is Check Guard.
+Caller/GUI prerequisites are audited separately by the parent reviewer.
+
+HIGH: at0x406a12..0x406a16 it calls0x405550 with updater command0x30.
+At0x406a22..0x406a29 it calls0x406220 with command0x30, error collection,
+body size0 and body pointer0. The dispatcher initialized EDI to0 at0x4067a3;
+that is the zero supplied for both payload arguments. Busy retries explicitly
+zero EDI again at0x406a20.
+
+HIGH: response result7 causes the loop back at0x406a34. Otherwise0x406a3c
+calls0x406e40. That function invokes CloseHandle through IAT0x4100c8 at
+0x406e4c and clears the saved handle on success. It is host cleanup, not a
+camera reset or rollback. The branch closes the handle after non-busy failure
+as well as success; a closed handle alone is not evidence of mode acceptance.
+
+Source-like reconstruction (descriptive; not runnable device-command code)
+
+  local step SWITCH_MODE [step index3]:
+      log "Command Switch mode execution"
+      initialize_header(command_id = SWITCH_MODE [0x30])
+      repeat:
+          result = exchange_updater_message(
+              command_id = SWITCH_MODE, error_collection,
+              body_size = 0, body = absent)
+      while result == INTERNAL_BUSY [7]
+      close_selected_host_device_handle()
+      return result
+
+  initialize_header(command_id):                 // 0x405550
+      clear all32bytes of the outgoing header
+      header.protocol_version = firmware_file.protocol_version
+      header.command_id = command_id
+
+  exchange_updater_message(command_id, errors, body_size, body): // 0x406220
+      allocate/zero the negotiated maximum command buffer
+      increment the session sequence counter; copy its low16bits to header
+      copy any body after the32-byte header; set the body-size field
+      copy the header into the command buffer
+      send that buffer as a vendor-SCSI data-out transfer
+      if send fails: return transport result
+      if command is COMPLETE [0x100]: return send result
+      allocate/zero the negotiated maximum response buffer
+      receive the vendor-SCSI response as a separate data-in transfer
+      if receive fails: return transport result
+      return parse_response(command_id, response, errors)
+
+No launcher, packet replay, device path selection or runnable device command
+is supplied by this reconstruction. It documents the stock host's control flow.
+
+Header layout proven from stores/copies and response reads
+
+Outgoing buffer starts at header offset0. Fields are little endian because
+the x86 host stores these integers directly and copies the bytes unchanged:
+
+  offset  bytes  interpretation
+  0x00      4    body size; zero for Switch Mode
+  0x04      2    protocol version; 0x0100 for the supplied stock DAT
+  0x06      2    updater command ID; 0x0030 for Switch Mode
+  0x08      2    request response-ID field; zero after initialization
+  0x0a      2    session sequence number
+  0x0c     20    reserved; zero after initialization
+
+Object storage for this header is engine+0x48..0x67. Header initialization
+clears it at0x405558..0x40556d, writes version at0x40557b and command at
+0x405583. Packet assembly copies32bytes at0x4062a2..0x4062ab, then sends
+32+body_size bytes at0x406303..0x406314.
+
+Sequence handling at0x406266..0x406281 increments engine+0x20, resets it to1
+only if it exceeds0x10000, then stores the low16bits. Therefore a fixed packet
+captured from another session is not an accurate reconstruction of this host's
+session handling. The generic public PMCA implementation uses sequence0, so
+its identical opcode names should not be mistaken for byte-identical host code.
+
+The protocol version is package-derived: getter0x4011e0 returns file+0x1c.
+Parent audit verified the PROV chunk in FirmwareData_PXWFS5V403.dat contains
+01 00 00 00 at raw offset0x1c. The file parser recognizes PROV at0x4019f2,
+reverses the first two payload bytes through0x401110 at0x401a0d, loads the
+16-bit value at0x401a12 and stores file+0x1c at0x401a27. That yields0x0100.
+
+Response interpretation
+
+HIGH: parser0x405dc0 checks response header responseId at+0x08 equals1
+(0x405df6..0x405e04), then checks response commandId at+0x06 equals the
+requested command (0x405e52..0x405e5d). A mismatch returns internal failure2.
+For Switch Mode it reads a16-bit status at response+0x28 at0x406093:
+  status1 -> internal success1
+  status2 -> internal busy7
+  other   -> internal failure2
+This is status offset8 within the response body following the32-byte header.
+The public PMCA WriteResponse interpretation calls the preceding32-bit body
+fields window/reserved and numStatus; that naming is corroboration, whereas
+the status read and result mapping are directly established in this EXE.
+
+No response sequence-number validation is evident in this parser. The reviewed
+switch branch also does not validate a numStatus count before reading that
+first status word. This is an observation about the stock parser, not a
+recommendation to copy its validation limitations into new software.
+
+Transport framing
+
+HIGH: constructor0x4054db..0x405524 initially sets maximum command/response
+buffers to512bytes, timeout60, command/response delays100, and two zeroed
+12-byte CDB arrays. It puts0x7a at the first byte of each CDB (0x405503 and
+0x405506); remaining CDB bytes remain zero in the inspected engine. This
+matches public PMCA's Sony ExtCmd selector0 for updater traffic.
+
+The sizes and delays are not universally fixed: INIT response parsing at
+0x406016..0x406057 sets command and response limits, timeout and inter-command
+delays from the camera response, capped by an engine limit. The Switch Mode
+body stays empty; its outgoing transfer remains32bytes. The incoming transfer
+uses the negotiated maximum response size, initially512.
+
+Function0x405860 performs the actual transfer wrapper:
+  - direction0 chooses engine+0x68 CDB and command delay;
+  - direction1 chooses engine+0x74 CDB and response delay;
+  - clears the SCSI request object, sets timeout, TargetId1, direction,
+    CDB length12 and data-buffer pointer/length;
+  - waits the configured interval and calls0x407600;
+  - retries recognized transport-busy/not-ready/timeout cases through the
+    loop at0x405c28..0x405c2c, with separate counters.
+
+Function0x407600 uses a32-bit SCSI_PASS_THROUGH_DIRECT structure within an
+80-byte wrapper. It sets Length0x2c at0x407635, SenseInfoLength0x20 at
+0x407638, and SenseInfoOffset0x30 at0x40763c. At0x40765f it calls the imported
+DeviceIoControl through IAT0x4100b0 with IOCTL0x0004d014. The request wrapper
+and response/sense wrapper are separate80-byte buffers; payload transfer is
+through the structure's DataBuffer pointer. Setter0x406f90 writes DataIn,
+0x406fb0 writes DataTransferLength/DataBuffer, and0x406fd0 writes CdbLength/Cdb.
+
+Microsoft's primary SCSI documentation confirms these structure meanings and
+the separate data-out/data-in operation model:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddscsi/ns-ntddscsi-_scsi_pass_through_direct
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddscsi/ni-ntddscsi-ioctl_scsi_pass_through_direct
+The name/structure mapping is an interpretation corroborated by those docs;
+the numeric IOCTL and stores are directly visible in the EXE. The delay and
+retry behavior should not be described as a single stateless USB write.
+
+Boundaries and remaining uncertainty
+
+- HIGH confidence in opcode0x30, local step3, header layout, empty body,
+  transport directions, status mapping and subsequent host handle close.
+- HIGH confidence that the engine EXE is unchanged between these v4.02/v4.03
+  distributions; package contents and camera firmware behavior can still differ.
+- This report does not establish the complete GUI prerequisite sequence; see
+  the parent host review for package checks, guard flow and reconnect handling.
+- Camera-side acceptance, state transitions, persistent flags and normal-mode
+  return are not measured by host disassembly. No current camera fact is inferred.
+- A mode-switch opcode is not an encoding-feature patch, arbitrary RAM API or
+  proof that an altered firmware body would execute. No native payload was
+  built or examined as part of this task.
+
+Coverage: selected engine functions and call sites named above; static import,
+string and PE-section evidence; relevant existing PMCA source as corroboration;
+primary Microsoft structure documentation. No firmware modification, binary
+execution, native payload build, driver load, Windows device handle, camera
+probe or USB request occurred in this review.

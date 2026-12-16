@@ -1,0 +1,135 @@
+FS5 VFX opaque data transport - 2026-12-05 client date
+
+The emulator now has an opt-in VFX transfer model that moves actual opaque
+payloads between internal channel slots. It retains every byte and the
+frame sequence, waits for missing input or occupied output, and generates
+completion only after ownership transfers. It does not decode Sony pixels.
+
+Native evidence
+---------------
+The existing synchronous UHD capture contains eight VFX scopes, four per
+lane, with 520 original stores. Their instruction bytes match AV-CAM SHA256
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f.
+Each input/output is3968 bytes x2160 rows =8570880 bytes. The selected native
+routine is ddl_VfxSimpleTransferStart. Both input/output formats, dimensions
+and zero crop/gap fields match. The native format helpers account for16 bits
+per geometry unit in this configuration; this does not establish sample
+depth, subsampling, component order or the location of meaningful low bits.
+
+The full native route remains RC -> Spica -> VFX -> CCNR:
+  left:  IIB2 -> IIB3 -> IIB4
+  right: IIB5 -> IIB6 -> IIB7
+The new transport implements only the3->4 and6->7 portions. Spica's active
+filter configuration is not an identity transform established by evidence.
+
+Original IRQ descriptors at4405774C/4405775C contain(1,77,0,43BA326F) and
+(1,78,0,43BA3335). The corresponding Thumb handlers check completion of
+their output AIF channels and acknowledge status before invoking callbacks.
+The reference board suppresses those wires outside its still-capture mode.
+The opt-in FS5 model now connects them to the same native GIC inputs.
+
+Model scope
+-----------
+Machine option vfx-iib=on enables the two VFX groups and IRQ wires. Default
+behavior remains disabled. The stock UHD configuration is explicitly gated:
+format01110111, active mask10000009, formatter width1984/height2160 and
+the captured input/output controls, base address, strides and zero fields.
+Unsupported settings latch a host diagnostic fault and remain busy.
+Fault1=unexpected active channels;2=unsupported formatter;3=unsupported
+channel/geometry;4=input fixture metadata mismatch. Missing input or occupied
+output waits without fault. Stopping does not consume a frame. Reset flushes
+all slots and restores the configured initial enable state.
+
+Twelve host-side IIB slots have bounded storage(32MiB per frame,128MiB total).
+One full frame per slot, atomic ownership transfer and byte identity are
+emulator hypotheses. No guest-visible fixture address or fabricated Sony
+memory map was added. There is no native producer connected to these slots.
+
+Host fixtures use /machine/iib QOM properties. fixture-load reads an exact
+FS5IIB1 container and refuses to replace an occupied slot. selected-slot plus
+fixture-drain writes a new file exclusively and consumes the slot only after
+a successful write. slots, resident-bytes, fixture-frames and transfers are
+read-only diagnostics. On the two AIF devices, fs5-vfx-iib-enabled may be set
+only while idle without another pixel provider. The machine option is needed
+for the GIC wiring. The synthetic sensor-input backend and this model cannot
+own VFX simultaneously; use virtual-imager for receiver control alone.
+
+Validation
+----------
+Final QEMU SHA256:
+fe973553b4fd4f42345e2d793ecb0d8e6d5df9594426761ba3ceb3ee054713d0.
+Ten focused VFX qtests pass in13.729s; four Spica regression qtests pass
+in3.957s. These execute device models through qtest, not ARM firmware.
+Eight captured native register sequences(520 writes) transport68567040 bytes
+in total. Every output equals its input, and each frame's sequence survives.
+Each8570880-byte input is a labeled host fixture with all1024 test values in
+16-bit words; it is not native Sony YUV422 or an encoded10-bit image.
+Payload SHA256:
+fd91646c959a757ea4ce36c3c3db6b97a2ca0c4cd8b0bde659de7ab57ea47e9f.
+
+Tests also verify both native GIC wires, delayed arrival, output backpressure,
+masking and acknowledgment, partial starts, cancellation, reset, malformed
+fixtures, occupied slots, exclusive output files and rejected configuration
+changes. The negative configuration cases leave input intact and report no
+completion. Actual subprocess logs and their hashes are retained.
+
+The board and AIF patches reconstruct the modified runtime sources from the
+pinned reference overlay plus the existing profile/AVIF/RC patches. The AIF
+patch also brings the previously local SRC identity additions into setup's
+reproducible sequence. The first IRQ staging attempt omitted the existing
+AVIF board patch from its reconstruction and failed before runtime edits;
+the preserved v2 staging receipt includes that prerequisite and passes.
+
+Full firmware integration trial
+-------------------------------
+The disposable guest boots and the menu automation finishes; QEMU and the
+UI process both exit0, with cleanup_complete=true. The harness receipt's
+passed=true refers to startup, observation and cleanup, NOT successful UHD
+mode selection or pixel transport. The final screenshot still says XAVC
+1080/60i60 with E:61:44 over black. The requested format transition did not
+finish visibly. The observer does capture native UHD requests, including
+one constructed VFX request with1984x2160 geometry.
+
+The new bus has zero fixture frames, zero transferred frames and zero
+resident bytes. Left VFX has latched fault2(unsupported formatter); right
+VFX has no fault. Both report zero jobs/bytes. The deferred observer records
+68 VFX submissions but only one VFX construction and zero VFX ISR entries.
+Spica still has68 starts and136 ISR entries under its command-only timers.
+All15 selected sites report no instruction-window/register validation
+failures. The exact earlier left-lane register that caused fault2 was not
+captured: observation was armed after the menu actions, and the present
+fault diagnostic retains only the category. Do not attribute this fault
+to a particular HD field without a new earlier capture or richer diagnostic.
+
+This integration failure is retained. It demonstrates no fabricated frame
+success; it does not show the complete native pipeline functioning. An
+emulator-only next step is to retain the first unsupported register/value,
+capture startup's native VFX configuration, and provide an evidenced pixel
+producer upstream. Enabling completion timers cannot supply those pixels.
+Trial: Analysis/vfx-iib-native-qemu-20261205/result.json.
+Trace SHA256:
+053f97f28747469e1d04b752a0c188a617496a91097dee8f65a4dbc8f1f11db6.
+
+Artifacts
+---------
+Analysis/vfx-iib-native-contract-20261205.json
+Analysis/vfx-iib-qtest-20261205/result.json
+Analysis/vfx-iib-qtest-20261205/native-register-transfers.json
+Analysis/vfx-iib-qemu-build-20261205/result.json
+Analysis/vfx-iib-irq-qemu-build-20261205-v2/result.json
+Analysis/vfx-transfer-contract-functions-20261205.json
+Analysis/vfx-native-format-functions-20261205.json
+Analysis/vfx-format-and-core-accessors-20261205.json
+FS5 Emulator/qemu-overlay/hw/dma/sony_fs5_iib.inc
+FS5 Emulator/qemu-overlay/hw/dma/sony_fs5_vfx_iib.inc
+FS5 Emulator/patches/fs5-aif-data.patch
+FS5 Emulator/patches/vfx-iib-irq.patch
+FS5 Emulator/tests/test_vfx_iib.py
+
+Outstanding
+-----------
+YC source decoding and sample precision; actual Spica processing and native
+IIB publication; CCNR pixel processing and output packing; Beaune encoding;
+completed recording and a validated camera RAM patch remain unresolved.
+There is no working4K10-bit sample or feature installer. No physical camera
+or service connection was accessed. No instruction in AV-CAM was patched.

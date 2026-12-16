@@ -1,0 +1,107 @@
+FS5 RAM map and complete supplied capture script: offline review
+Local date: 2026-11-27, America/New_York
+
+LATER RETEST: The user placed a copy under Sony-PMCA-RE-master. Source lookup
+and required API signatures now work there after runtime dependencies were
+installed in .venv-review. See RELOCATED_SOURCE_RETEST.txt for the current
+15-test offline result; the original import failure below is historical.
+Capture-integrity findings remain reproducible. No live RAM read was run.
+
+Updated after the user supplied sony_fs5_ram_dump.py and confirmed it has
+not been tested. Full source SHA256:
+87dbd442f5e41e0d3e53fc5e6d12451537d816933763c1ab42f93ce2bdd83bf8
+The complete file is syntactically valid. The earlier pasted excerpt was
+truncated; the full file resolves that concern. Original script unchanged.
+
+Evidence distinction
+The user supplied a /proc/partitions-style listing, /proc/iomem-style map,
+/proc/meminfo-style counters, and device-node listing. These are reported
+kernel metadata, not memory contents. No acquired RAM binary was found in
+the initial workspace filename search. The full script is now at the
+workspace root, and the user confirms it has not yet been tested.
+
+The supplied range 0x80000000..0xbfffffff inclusive spans exactly1GiB.
+MemTotal408136KiB equals398.5703125MiB of Linux-usable memory. These measure
+different things. Neither the kernel resource label nor MemTotal identifies
+all live subsystem allocations or proves all addresses readable through
+Sony's service API. The exact allocation of the remaining memory is unknown.
+MemTotal does not define a contiguous dump range starting at0x80000000.
+Kernel text and data subranges are live labels supplied by the user; these
+do not by themselves validate service-API address semantics.
+
+The flash device name nflasha0 in the kernel listing and /dev/nflasha in
+the node listing both identify major252,minor0. Partition nodes similarly
+match by major/minor. Storage offsets are not RAM addresses.
+
+Complete capture script findings
+1. The full tail catches manifest OSError, exits the partial-file context,
+   then renames the file to the requested output. Its CLI defaults to a
+   4096-byte request; chunk_size defaults to1MiB, with min(chunk,remaining)
+   keeping that default request at4096bytes. Source parsing succeeds.
+2. API compatibility must match the imported source, not merely the name
+   of the executable beside it. Official v0.18 SonySenserCamera.readMemory
+   accepts (base,size) and returns bytes; inspected master accepts
+   (base,size,outFile=None). The supplied three-argument streaming call
+   matches inspected master, not v0.18. The complete callback keyword on
+   senserShellCommand also exists in inspected master but not v0.18.
+   Running the v0.18 executable does not establish which source package
+   another Python script imports. A host-only find_spec('pmca') check from
+   the workspace root with .venv-review returned None. The executable and
+   source ZIP beside the script do not provide an importable Python package.
+3. Exact reply-length checks, positive page-aligned sizes, exclusive output
+   creation, and incremental hashing are useful host-side checks. They do
+   not validate physical-address semantics or prove hardware safety.
+4. io.BytesIO collects a response before its length is checked. Requested
+   chunk size therefore does not enforce a maximum received-byte budget.
+5. time.monotonic measures elapsed time but no transport/overall deadline
+   is enforced in the shown code. Backend timeout behavior remains relevant.
+6. A partial write or interrupted write can leave bytes from a failed chunk
+   in the .partial file beyond the prefix described by completed/digest.
+   Validate the closed output's actual length and hash, including failures.
+7. complete_transfer is set before the output context closes. A later
+   close error can invalidate success metadata. flush is not fsync.
+8. The full tail catches OSError while writing metadata. A simulated
+   metadata OSError preserved the original read exception. This corrects
+   the earlier concern based on the truncated excerpt. A successful data
+   transfer can nevertheless be renamed without a saved manifest when
+   metadata writing fails; other exception types are not caught there.
+9. Sequential reads of a running camera do not form an atomic snapshot.
+   Matching requested length is transfer evidence, not proof of full
+   physical RAM coverage or a consistent working-state capture.
+
+Offline tests actually performed
+test_supplied_ram_capture.py compiles only range constants, validate_range
+and capture from the parsed source. It supplies a fake camera and local
+temporary files, without importing PMCA or executing main/session setup.
+Ten tests completed successfully in the corrected harness. Three are
+defect reproductions, not assurances that the collector is ready for use:
+  - close error after metadata already says complete_transfer=true;
+  - rename error after metadata already says complete_transfer=true;
+  - failed disk write leaves128bytes while metadata counts/hashes0bytes.
+The remaining tests cover exact/short/oversize replies, interruption,
+existing-output/range rejection, and preservation of an original read error
+when manifest writing also fails.
+Final result: 20261128T021100Z-ram-capture-offline-tests.json.
+
+The initial test run at021044Z had three harness failures because temporary
+paths used a Windows short-path alias while the script resolved long paths.
+Those fault injections did not match their intended files. The harness was
+corrected to resolve paths and rerun. The initial report's field named
+passing_defect_reproductions was a static intended list, not proof that those
+tests passed; the original report is preserved and superseded by the021100Z
+result. No hardware was involved in either run.
+
+No RAM probe, service entry, mode change, original-script main execution,
+or camera-memory request was performed. Mock results do not validate target
+address semantics or recoverability. The user's original file is unchanged.
+
+References
+diagnostics/pmca-live-session/v0.18-source-review/pmca/usb/sony.py:1009-1010
+tools/Sony-PMCA-RE/pmca/usb/sony.py:1025-1026
+diagnostics/pmca-live-session/v0.18-source-review/pmca/commands/usb.py:654
+tools/Sony-PMCA-RE/pmca/commands/usb.py:656
+(Both paths relative to fs5-research.)
+Official v0.18 commit: ab764412a45e4cc4517511d225c1647bc512b5c7
+https://www.kernel.org/doc/html/latest/filesystems/proc.html
+https://docs.python.org/3/library/io.html#io.BytesIO
+https://docs.python.org/3/library/os.html#os.fsync

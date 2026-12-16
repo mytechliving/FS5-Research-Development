@@ -1,0 +1,164 @@
+FS5 v4.02 offline firmware and emulator audit
+Review date: 2026-11-23 (user local date)
+
+Assessment
+
+The transferred work is a reproducible firmware-analysis prototype. It establishes
+stock recorder routing, stock selector behavior, and the ability of two firmware
+serializers to emit candidate metadata. It does not establish genuine internal UHD
+10-bit video encoding, a ready firmware patch, or an FS5 installation mechanism.
+
+This review independently reran the principal checks successfully. No camera
+communication, firmware update, firmware-file modification, RAM payload upload,
+backup/property write, or video-recording command was performed by this audit.
+
+Scope and coverage
+
+Read all of scripts/fs5_v402_beaune_route.py, fs5_beaune_sps_probe.py,
+fs5_mxf_headers.py, fs5_option_table.py, and both analysis/retool technical traces.
+Read related sections of docs/INITIAL_FINDINGS.md and associated exported call,
+function and string tables. Inspected the disassembly utilities and generated
+focused fresh Thumb disassemblies from the hash-checked av-cam.bin.
+
+This is not a claim to have disassembled every firmware function. Most ELF files,
+the complete codec execution engine, FPGA logic and hardware registers have not
+been independently reconstructed here. The parent review covers repository-wide
+inventory, other scripts, live read-only inspection and external sources.
+
+Environment recovery and actual executions
+
+The transferred .venv/pyvenv.cfg identifies the former user's Python 3.12 runtime
+under [local path removed]
+.venv-review was created with Python 3.14.6; the transferred .venv was preserved.
+All pinned requirements installed successfully:
+  capstone 5.0.6; pycryptodomex 3.24.2; pyelftools 0.33;
+  PyYAML 6.0.4; unicorn 2.1.4.
+This verifies the commands below under 3.14.6, not a fresh 3.12 reproduction.
+
+Executed from fs5-research:
+  python -m venv .venv-review
+  .venv-review/Scripts/python.exe -m pip install -r requirements.txt
+  .venv-review/Scripts/python.exe -B scripts/fs5_v402_beaune_route.py firmware/unpacked-v402 --check-uhd-recording
+  .venv-review/Scripts/python.exe -B scripts/fs5_beaune_sps_probe.py <extracted-beaune-dir> --width 3840 --nal-mbps 100 150 200
+  .venv-review/Scripts/python.exe -B scripts/fs5_beaune_sps_probe.py <extracted-beaune-dir> --width 4096 --nal-mbps 100 150 200
+
+All three probe processes completed with exit code zero. Evidence files:
+  offline-uhd-probe.json
+  sps-uhd-controls.json
+  sps-dci-controls.json
+  firmware-verification-summary.json
+
+Reproduced results
+
+1. Local SHA-256 values matched every hard-coded source image expectation:
+   av-cam.bin, libmpr.so, libdiablo.so, Beaune ipl.bin and firmware.bin.
+   The decoded Beaune section also passed its expected SHA-256 check.
+   This establishes identity with the research fixtures; vendor authenticity
+   is a separate provenance question, not proved solely by hard-coded hashes.
+
+2. Content type 0x800 maps to recorder type 9, codec message 0x20 and file format
+   6. Synthetic UHD context selects codec 1 (Beaune), secondary codec 0.
+
+3. The 135 stock helper cases are 45 quality entries times timing selectors
+   2, 3 and 6. Every case selects AVC profile 100. At 3840x2160 the helper gives:
+     quality 0x32 / 100 label: 99,999,744 stream bits/s, 97,000,000 target bits/s
+     quality 0x33 /  60 label: 59,998,208 stream bits/s, 57,000,000 target bits/s
+     quality 0x30 / 150 label: 49,999,872 stream bits/s, 47,000,000 target bits/s
+     quality 0x3d / 200 label: 49,999,872 stream bits/s, 47,000,000 target bits/s
+   These are configured values from an isolated helper, not measured clip rates.
+
+4. Three normal UHD timing keys pass the VIO activation lookup. The same keys
+   at 4096x2160 fail with status 2 and no activation message. DCI passed to the
+   stock sequence lookup selects Full HD rows. The stock Intra start mapping
+   returns failure. These findings argue against merely exposing hidden menu
+   labels for DCI or Intra in the normal tested route.
+
+5. Six synthetic UHD High10/High422 SPS headers matched the candidate MXF fields
+   supplied to serializer hooks, at 100/150/200 Mb/s. Separate SPS controls passed
+   all nine combinations per width: High 8-bit420, High10 10-bit420 and High422
+   10-bit422 at those three rates, for widths 3840 and 4096.
+
+What the successful tests do and do not mean
+
+scripts/fs5_beaune_sps_probe.py:117-127 explicitly constructs the normalized
+sequence payload, chroma/depth selectors, timing, NAL HRD rate and synthetic CPB.
+Lines 128 and 133 invoke only the sequence parser and SPS writer. No source image,
+pixel surface, encoder macroblock engine or SD writer is exercised.
+
+scripts/fs5_v402_beaune_route.py:98-129 constructs the desired tags and overwrites
+serializer arguments through Unicorn hooks. The original KLV routines run, but
+the candidate profile, depth, coding label, chroma and rate values are supplied
+by the test. This checks serialization and candidate-field consistency; it does
+not discover a stock 10-bit UHD path and is not a deployable binary patch.
+
+The tests reuse fs5_mxf_headers.sps_format as their parser. They have no independent
+decoder, no complete encoded picture essence, and no camera playback result.
+AVC/SPS and generic AVC-in-MXF consistency also does not establish every XAVC
+operating-point constraint. In particular, the 10-bit420 candidate needs a precise
+format/interoperability definition rather than an assumed XAVC conformance claim.
+
+Additional fresh static-analysis finding: the rate sweep is one helper
+
+The sweep calls av-cam.bin file offset 0xcc2c4 directly
+(scripts/fs5_v402_beaune_route.py:39-68). The real caller at 0xcd010 continues
+processing the command before transmission. Fresh Thumb disassembly shows:
+
+  0xcd07e: calls 0xcc2c4.
+  0xcd08a-0xcd0a6: reads another control via 0x55bea4 and conditionally replaces
+                    profile byte at command +0x0b with 0x4d or 0x64.
+  0xcd0d4: calls 0x576aa4, which can call 0xf0d64/0xf1164/0xf0fc8 under its
+           recording-context conditions.
+  0xcd0dc: calls 0x5603fc, which reads command fields into retained object state.
+  0xcd0ec: format 6 calls 0xcc5a8, which updates color-description bytes and flags.
+  0xcd0f0-0xcd16e: conditionally updates rate/control fields, including command
+                  +0x28 and +0x2c, from another table/control.
+  0xcd174: submits via 0x560baa.
+
+The control's live source and reachable values were not established. This is NOT
+proof of a usable higher-rate override or a 10-bit selector. It qualifies the
+135-case conclusion: the result exhausts this helper's quality table, not every
+subsequent final-command configuration the surrounding firmware could produce.
+Saved disassembly evidence: focused-arm-trace.txt and focused-arm-trace-2.txt.
+These are bounded linear dumps; literal pools and jump-table data within ranges
+must not be interpreted as executable instructions.
+
+Command transport and input-surface leads
+
+Fresh trace narrows the host command transport:
+  0xcd174 -> 0x560baa -> 0xc829c -> 0x55c218.
+At 0xc82b2-0xc82d2, the firmware copies the 64-byte command without rewriting
+its payload; 0xc82dc sets length 0x40 before the call at 0xc82e2. Continue through
+that queue/transport and its receiver to find normalization into Beaune's layout.
+The ARM command's order at +0x08..+0x0b differs from the normalized MIPS sequence;
+the chroma/depth mapping is still not established by these probes.
+
+Fresh trace confirms the current surface consumer rather than its producer:
+  0xd45ac: lookup indexed frame descriptor via 0xd52f0.
+  0xd461c: accessor 0x5465f2 reads descriptor +0x3c as the buffer address.
+  0xd4778: puts that address in the outgoing transfer message.
+  0xdf4fe: maps upstream returned address via 0x51fd1c.
+  0xdf50c: hands the descriptor to SetYcData at 0xdf090.
+
+Best next bounded research work
+
+1. Resolve the origin and meaning of the controls used by 0xcd010 and add an
+   offline final-command capture before 0xcd174 with accurately reconstructed
+   recording context. Keep the existing helper sweep as a separate result.
+2. Trace 0x55c218 and receiving dispatch, correlating unchanged known stock
+   UHD/HD commands against Beaune READ_SEQUENCE at 0x80140dc0. Establish the
+   actual chroma and depth-field mapping before proposing any patch offsets.
+3. Trace buffer allocation, producer, stride/packing and AIF configuration before
+   the descriptor +0x3c handoff. Determine whether any 8-bit conversion occurs
+   before Beaune, and whether its UHD hardware path accepts higher precision.
+4. Only after an FS5-specific execution/recovery method and matching input path
+   exist can a controlled recording test answer feasibility. A new recording
+   must validate source precision, decoded picture essence, metadata, indexing,
+   measured essence bitrate and sustained operation. Lower-bit occupancy alone
+   is insufficient: lossy reconstruction/noise can create lower bits even when
+   source samples were quantized earlier.
+
+Practical conclusion
+
+There is enough verified structure to continue a targeted reverse-engineering
+investigation. There is not yet evidence that this FS5 can record genuine UHD
+10-bit internally, and nothing reviewed constitutes a ready-to-install unlock.

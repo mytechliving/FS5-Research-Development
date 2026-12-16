@@ -1,0 +1,70 @@
+FS5 saved 1 GiB RAM image: offline validation
+Local date: 2026-11-27 America/New_York. Evidence timestamps use UTC.
+
+The saved image is consistent with a completed sequential capture of the
+requested 1 GiB range. Size/hash, earlier probes, known kernel content, and
+broad content distribution all support this conclusion. This review did
+not acquire the image or independently validate every physical address.
+
+SOURCE AND INTEGRITY
+[local path removed]
+Size: 1,073,741,824 bytes, exactly1GiB.
+SHA256: 658c393edef0aabfb3829f1a8a8cb7b8c1affa4c28e55fb45dc368fa538de433
+The hash was independently computed with Windows Get-FileHash and the
+offline streaming verifier. Both match the user-supplied hash and manifest.
+The source size and modification time were unchanged during verification.
+Source files were opened read-only and were not modified.
+
+The companion JSON reports helper_version5, requested/captured bytes both
+1,073,741,824, start0x80000000, end-exclusive0xc0000000, completion=true,
+error=null, and elapsed179.779seconds. Its address-semantics field retains
+the qualification that requested addresses require target verification.
+
+KNOWN CONTENT CORRELATION
+The earlier4096-byte fs5-ram-probe-v5.bin matches image offset0 exactly.
+The earlier4096-byte fs5-kernel-probe.bin matches offset0x38000 exactly.
+Thus both prior probes recur at their expected offsets in the larger file.
+
+The stock v4.03 kernel begins at image offset0x38000, corresponding to the
+reported request address0x80038000. Its first4096bytes match exactly.
+Of the2,936,868bytes in the user-reported Kernel text span,2,936,836match
+and32differ. All32differences lie within a40-byte window corresponding to
+requested addresses0x80258f00..0x80258f27. Their cause is not established.
+
+Across the full3,278,336-byte stock kernel image,3,120,131bytes match and
+158,205differ. Runtime state, relocation or discarded sections may differ
+from packaged data; these differences alone do not establish corruption.
+The RAM-resident kernel region should not be described as fully identical
+to the packaged kernel. No executable code was run to make these comparisons.
+
+WHOLE-FILE PROFILE
+The complete file was scanned in1MiBblocks and4096-byte pages:
+  Total pages:262,144
+  Entirely zero pages:7,944 (31.03125MiB)
+  Entirely FF pages:376 (1.46875MiB)
+  Other pages:253,824 (991.5MiB)
+"Other" means not entirely00 orFF, not independently validated usable RAM.
+
+There are1,012distinct hashes across1,024one-MiBblocks. No identical
+nonuniform1MiBblocks repeat; duplicate whole blocks are uniformly filled.
+This argues against the image consisting merely of a repeated response
+buffer, while not ruling out finer-grained aliases or other acquisition
+errors. Zero/FF contents may be legitimate; their causes were not assigned.
+
+LIMITATIONS AND SCOPE
+The manifest describes a sequential acquisition lasting about3minutes.
+It is not an atomic snapshot: state may have changed during collection.
+Size/hash consistency does not by itself authenticate acquisition provenance
+or prove every address corresponds to independently readable physical RAM.
+The known-content matches provide materially stronger evidence than size
+alone, but they do not validate all locations or camera recovery behavior.
+
+Only saved files were examined. No USB/device access, camera commands,
+acquisition-script review/execution, mode switch or RAM write occurred.
+
+ARTIFACTS
+20261128T031206949560Z-ram-review.json: full integrity checks, per-MiB profile,
+probe comparisons and kernel comparison.
+kernel-text-difference-summary.json: independently verified32-byte difference
+location and aggregate byte/page accounting.
+verify_ram_image.py: reproducible bounded offline verifier.

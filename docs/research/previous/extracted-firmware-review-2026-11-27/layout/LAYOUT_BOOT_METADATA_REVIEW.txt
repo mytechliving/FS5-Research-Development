@@ -1,0 +1,123 @@
+Review of the supplied FS5_Firmware_Analysis package: layout/boot/metadata
+Local review date: 2026-11-27, America/New_York
+
+Package root (P):
+  [local path removed]
+Document (D): P/FS5_Firmware_Analysis.md
+Stock configuration root (T):
+  [local path removed]
+Original flash (F): [local path removed]
+
+Scope
+-----
+Read-only inspection of existing local files, the SDM header, partition fill
+patterns, file/version hashes, and the main kernel's printable build banner.
+No camera/USB access, new acquisition, firmware changes, execution of extracted
+programs, native service-handler analysis, or settings-secret disclosure.
+Original user package and prior evidence were not changed. Separate findings
+are saved here; verified-layout-boot-metadata.json contains exact measurements.
+
+Confirmed claims
+----------------
+1. D:19-20 and D:66-70: The whole-device table is Sony SDM.
+   F bytes0..3 are ASCII8246, bytes4..7 are1.00, and the little-endian count at
+   offset8 is30. Each16-byte slot begins at32+i*16. All30 slots agree exactly
+   with T/0300_partconf/partinf.conf, including zero-size entries. The eleven
+   nonzero rows agree with P/partition_map.csv:2-12.
+   Host schema reference:
+   fs5-research/tools/fwtool.py/fwtool/sony/flash.py:9-23,29-40.
+   "Valid" here means this parsed schema/layout is consistent, not that a
+   digital signature or recovery procedure was verified.
+
+2. D:42-45: P/settings/updater/dat4 is exactly two bytes03 04. These bytes
+   independently match the file's saved flash bytes at absolute0x007DC800.
+   PMCA's FirmwareVersionProperty reads precisely this file and formats the
+   second byte as major, first byte as two hexadecimal minor digits:
+   fs5-research/tools/Sony-PMCA-RE/pmca/platform/properties.py:46-53.
+   The resulting stored version is4.03. This is saved-image evidence, not a
+   new query of the currently connected camera.
+
+3. D:38-45: Main kernel banner at fileoffset0x229028 confirms version
+   3.0.27_nl-rt106+, GCC4.5.1, Sony CE Linux8.2.5.0, SMP, PREEMPT RT, and build
+   timestamp Thu Feb1 18:53:43 JST2018.
+   P/rootfs/version.txt:1 contains45112_10.2018020101.
+   P/updater_rootfs/version.txt:1 contains41.01.56.
+   Keeping the updater component version separate from camera4.03 is correct.
+   The printed dates are build timestamps, not capture dates or fault times.
+
+4. D:51-59: P/main_boot/vmlinux.bin is3,278,336 bytes and has SHA-256
+   cf6ab98b18e3c3f3d4581e97c68734389e5aa7507f0350ea68df5fa7b4dace11.
+   It matches the previously extracted stockv4.03 kernel byte for byte and
+   does not have ELF magic. Its first4096 bytes match both:
+     Sony-PMCA-RE-master/fs5-kernel-probe.bin
+     Sony-PMCA-RE-master/fs5-ram.bin at offset0x38000.
+   First-page SHA-256:
+   4cabf8f1e8bd3dc55be27d5e2c22d3fb13a4bebecf63b05b6647e7ef8d6ed330.
+   This is a verified content correspondence at the requested address under
+   the supplied RAM mapping; it does not validate every address or a coherent
+   snapshot. Startup instruction/virtual-address analysis at D:60-64 was not
+   repeated in this layout review.
+
+5. D:74: The saved p1 updater initrd is3,969,024 bytes; magic453dcd28 and the
+   Compressed ROMFS signature atoffset16 establish a CramFS-format image.
+   Source file verified: [local path removed]
+
+6. D:78: The exact p5 fill statement is correct across the whole60MiB extent:
+   first512 bytes zero; remaining62,914,048 bytes FF; no other byte values.
+   SHA-256 a4b5f6b65c8e455b7cffbe9589169e360b0a27ec69b1bda38e225cf54cc70e04.
+   This refines the earlier review, which only said p5 was neither uniformly
+   zero nor uniformly FF. That earlier description was true but too coarse.
+   The captured p5 bytes provide no evidence of a populated warm-boot payload.
+   D:80 is also correct: all4,194,304 p7 bytes are FF.
+
+Corrections/additions needed for the document
+--------------------------------------------
+A. D:77-78 say p4/p5 purposes are not established. Their internal formats remain
+   undecoded, but stock configuration explicitly names the intended roles:
+     T/0300_partconf/partinf.conf:22-23 -> p4 MPR Flash Backup.
+     T/0300_partconf/partinf.conf:25-26 -> p5 Warm Boot Image.
+     T/0100_config/mount.conf:16-17 -> p4 raw/unmounted, p5 /wbi with typewbi.
+   The review should distinguish configured purpose from decoded contents.
+   p4 is20,971,520 bytes:20,966,421 FF,4782 zero,317 other bytes. No contents
+   were decoded. p5 should not be promoted to a recovered working-RAM source
+   based on its name, particularly given its measured fill pattern.
+
+B. D:84's p23 "Raw, not decoded / purpose not established" is incomplete given
+   the already verified workspace evidence. p23 begins with an MBR containing
+   one type1 entry at relativeLBA1 for6143 sectors. Nested FAT12 starts at
+   absolute0x10D40200, occupies3,145,216 bytes, and contains42 regular files.
+   It exactly matches the earlier acquired PMHOME filesystem image:
+   SHA-256 f5178a943fb6d433a73797cc4f5c04adff3585a30a2d434a076e3906dc972740.
+   Evidence: analysis/live-flash-review-2026-11-27/layout-inventory.json and
+   pmhome-comparison.json. T/0100_config/mount.conf:35 names p23 /PMBP.
+   The whole device having an SDM table is compatible with this nested MBR.
+   The extractor's failure to recognize a wrapper does not make it unknown
+   once separately parsed and compared. The package can add p23 metadata or
+   explicitly cross-reference the prior PMHOME extraction.
+
+C. D:27-29 describes what was supplied to the earlier analysis, not the current
+   workspace: the full1GiB fs5-ram.bin is now present locally. A separate prior
+   review independently measured its size/hash and compared both probes:
+   analysis/saved-ram-review-2026-11-27/20261128T031206949560Z-ram-review.json.
+   This review freshly checked the kernel's first4096 bytes against that full
+   file. It did not repeat the whole1GiB hash calculation. The document may
+   retain its historical scope but should not be cited as proof the RAM image
+   is currently unavailable or only represented by metadata.
+
+Diagnostic file provenance
+--------------------------
+P/logs/kikilog.dat:622,592 bytes,
+  SHA-2567d8053f8c02a43a0e8d98d32f0089baeaf169893d8503deb0ec995531ccec616.
+P/logs/uipc_stat_kernel.txt:1439 bytes,
+  SHA-2566c0aec552d35b4f7d6a120e41bfb7923f52a3af586c2c500a6969bbf5f002957.
+Both match the independent p10 inventory and separately extracted local logs.
+Their camera locations are /tmp/kikilog.dat and /tmp/uipc_stat_kernel.txt under
+the stock mount layout, not /log; "logs/" here is a package grouping name.
+uipc_stat_kernel.txt:1 says "oom triggered by qid:0xb201aa"; :3 is a component
+compile timestamp. The fault's event time and cause remain unknown. Neither
+the header nor that timestamp attributes this diagnostic to the recent tests.
+
+The actual p11 /log filesystem has no active entries; prior independent review
+also verified an all-zero root directory, all382 data clusters free, and FF
+throughout its data region. No active log is being omitted there merely because
+the package reports an empty recognized filesystem.

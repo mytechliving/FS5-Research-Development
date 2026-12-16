@@ -1,0 +1,210 @@
+Sony FS5: larger source ownership, hardware start and pixel provenance
+Date: 2026-12-05. Emulator/local-file work only; no camera access.
+
+The 4K 10-bit goal is not complete. No validated camera patch, native encoded
+sample or feature installer is available. This follows the allocation and
+compiler report in yc-upstream-allocation-and-compiler-investigation-20261205.txt.
+
+Current allocation proof
+The paused full-system trial yc-upstream-unit2d9-start-qemu-20261205 admits
+224 upstream requests. Every observed budget uses capacity 8,294,400 bytes
+against a native requirement of 4,928,256; no capacity-rejection branch runs.
+This is the existing HD setup with native unit 0x2D9 and compression flag 0.
+The diagnostic route byte is selected in disposable guest data. No allocation
+extent, original instruction or function return is overwritten.
+
+Its 1 GiB DDR capture is paused/resumed under QMP and hashes to
+9c6a9c0c83ef62d523ebad2369b8d7a3f851184a2e017f03ce3f8d96104524f6.
+The camera application, launcher and guest close cleanly.
+
+Tools/audit_route0_dmm_snapshot.py now supports --upstream-unit2d9. Original
+DMM getters enumerate all 72 active owners in the captured state. All 54,904
+nonrelocated module text bytes match the original; 146 executed instruction
+windows are checked against the captured relocated text. Native handles
+0x471 and 0x477 belong to unit 0x2D9, each with one 8,294,400-byte extent:
+  handle 0x471: physical 0x8D000000, owner 0x3F147080
+  handle 0x477: physical 0x8D7E9000, owner 0x3F1479B0
+Owner generations, getter sizes, extent backreferences and totals agree.
+No other active extent directly overlaps either selected extent. Five
+ImageParam records have matching upstream lane/downstream source references.
+This establishes ownership at this paused snapshot, not at every earlier
+frame or DMA completion. Units outside captured DDR may have unresolved
+aliases; the audit does not equate aliases with direct address overlap.
+
+Receipt: yc-upstream-unit2d9-paused-owners-20261205.json.
+The unchanged default unit295 audit also passes against its previous capture:
+yc-upstream-legacy-owner-audit-20261205.json (68 owners, 3 matching objects).
+
+Source bytes are the existing synthetic fixture
+Both larger extents contain 4,458,120 nonzero bytes and 145 distinct byte
+values. Their native output windows are 1,936 and 1,904 bytes per row, share
+a 3,968-byte pitch, start at allocation offsets 112 and 2048, and span 1,242
+rows. The launcher explicitly reports both sensor-IIB to RC-luma transfers.
+
+The existing sony_fs5_sensor.inc model uses a 384x216 uint8 luma array and
+scales it by byte width. Tools/audit_upstream_sensor_fixture.py reconstructs
+the two saved buffers with exactly ten repeated bytes per source sample and
+the model's floor(y*216/1242) row selection. Both complete extents match this
+layout: zero horizontal or vertical mismatches, and zero nonzero bytes outside
+the two native lane windows. This is a positive identification of the current
+emulator fixture layout, not a Sony YC format decoder or precision witness.
+The two reconstructed fixture frames have different hashes, consistent with
+the existing animated source. They do not establish sensor-origin pixels.
+
+Model source SHA256:
+3dbdb4aeeb8b7e1de290f9b094e9e5477ad64a77bf586b7b184463b1e2df1744.
+Receipts: yc-upstream-unit2d9-paused-buffer-content-20261205.json and
+yc-upstream-sensor-fixture-audit-20261205.json. The latter is the stronger
+geometry/content comparison. No chroma packing or useful native 10-bit
+precision should be inferred from two output transfer bytes per pixel.
+
+Hardware-start investigation and QEMU repair
+Original slot method 43B9F6D6 invokes the captured virtual method 4396D114.
+Its entry LR is 43B9F701. Return site 43B9F700 is shared with other drivers;
+only matched entry/return CPU and stack identify an upstream invocation.
+
+The apparent missing F340 transactions exposed a QEMU plugin bug. In the
+four-core single-threaded icount guest, gen_cpu_index() baked the translating
+CPU into shared translation blocks when CF_PARALLEL was absent. A native
+CPU3 caller reached its common primitive with the same stack/LR chain, but
+the primitive callback reported CPU0. Per-CPU trace gates then omitted it.
+This was an observer attribution problem, not an FS5 allocation failure.
+
+FS5 Emulator/patches/plugin-runtime-vcpu-index.patch makes plugin callbacks
+load the executing CPU index at runtime. setup-qemu.sh applies the patch
+idempotently. Only accel/tcg/plugin-gen.c changed in the QEMU core; no FS5
+hardware model, firmware instruction or camera state changed.
+Patch SHA256:
+8164179acf540a689752ac1d47b7700e0d2901cc0c7088edb438345aa8c8ecf9.
+Previous QEMU SHA256:
+78021f6a4ec5b38bc85c654fd58f6f3bbe6e6c000ab0ecef1a9773074764d3b3.
+Rebuilt QEMU SHA256:
+c94ef30741ec0bb51f1ff53af0e76b68f34ec790f403b8fa1205cd3c10fcbf83.
+
+Analysis/qemu-plugin-vcpu-fix-20261205 preserves the original source/binary,
+new source, build log and receipt. The eight before/after comparisons in
+qemu-plugin-vcpu-fix-audit-20261205.json pass. Actual memory callbacks now
+report CPU3 for both native routing stores/readbacks, with addresses
+F3402108 / F3402190 and value 2C. Older CPU labels can identify the translating
+CPU; conclusions depending on those labels require fresh verification.
+Older evidence remains unmodified. The instruction-side diagnostic fallback
+was useful to find this bug, but is not enabled in the final site profile.
+
+The fixed build also passes eight fresh original request-compiler replays:
+280 generated bytes per case, 48 caller-owned bytes and 121 coefficient stores
+per case. Independent audit checks 520 original instruction windows and rejects
+three changed receipts. See yc-upstream-postfix-compiler-replay-20261205.json
+and yc-upstream-postfix-compiler-audit-20261205.json.
+
+Complete native start replay now passes
+The final full-system run yc-upstream-unit2d9-start-qemu-20261205-v9 has 108
+front callbacks, 216 upstream compiler/start submissions, 100 downstream
+compiler calls and 99 cyclic dispatches. All observed source budgets fit,
+and launcher/application/guest cleanup succeeds. No Record request or Beaune
+peer is used. Its trace SHA256 is:
+1e9ea20b25326529b34dafb6fbfb2ea2437e87273b28381716a511d191349e76.
+The v9 observer binary SHA256 is:
+40ef2ca9e792cb84a55ce07939842ea615b96a94d55cc271dfdd84e05de119f9.
+
+Tools/replay_upstream_hardware_start.py executes original 4396D114 to its
+actual return for the first eight calls. It compares 85 accesses per call:
+53 configuration writes, 31 immediate private write/readbacks, and one initial
+interrupt-mask read captured from the same QEMU invocation. The initial mask
+is explicit model configuration, not physical status or an injected completion.
+All routing, formatter, coefficient and DMA accesses match the native journal.
+The return value matches the captured state pointer, not a fabricated zero.
+
+Original liro.ko performs the lock/unlock through captured AV-CAM imports.
+The observer synchronously captures its complete 33,120-byte relocated text,
+lock word and thread-info. All 29,872 nonrelocated bytes match stock liro.ko.
+The replay checks every executed module instruction against that capture;
+57 distinct liro windows execute. Captured thread-info is relocated with the
+private stack; its flags/preemption count and the lock word are restored.
+The lock is uncontended; scheduling and concurrent lock behavior are untested.
+No function return is substituted and no instruction is skipped.
+
+Tools/audit_upstream_hardware_start.py independently compares all 680 device
+accesses, 524 original AV-CAM instruction windows and 57 liro windows. It
+rejects changed register values, AV-CAM bytes, missing readbacks, changed
+liro instructions and changed initial mask evidence. Passing receipts:
+  yc-upstream-full-start-replay-20261205-v9.json
+  yc-upstream-full-start-audit-20261205.json
+Replay SHA256:
+234b14ceb668143185cc97e29153b3887ed8e82970ea550d468c0e3eb2f5d030.
+
+Earlier failed attempts remain preserved: base lacked the routing table;
+v2-v6 lacked routing transactions because of the QEMU CPU attribution bug;
+v7 lacked output-formatter trace coverage; v8 lacked liro import context and
+the IRQ-mask helper trace range. These are harness/observer limitations, not
+proof that Sony's firmware failed. The earlier direct-resize report had
+already identified liro at 3F44F000; the final upstream replay uses fresh,
+synchronous captures rather than relying on its older retained lock state.
+
+Reproduction with fresh outputs
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/audit_route0_dmm_snapshot.py --trial Analysis/yc-upstream-unit2d9-start-qemu-20261205 --upstream-unit2d9 --output Analysis/NEW-owners.json
+  python Tools/audit_upstream_sensor_fixture.py --owners Analysis/NEW-owners.json --output Analysis/NEW-fixture.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/trial_camcore_qemu.py --observer Analysis/yc-upstream-start-observer-20261205-v9 --setup-selects 9 --setup-delay 5 --route-override 4 --source-input-compression 0 --source-input-unit 0x2d9 --output Analysis/NEW-start
+  python Tools/audit_ccnr_qemu_observer.py --trial Analysis/NEW-start --output Analysis/NEW-observer-audit.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_upstream_hardware_start.py --trial Analysis/NEW-start --output Analysis/NEW-start-replay.json
+  python Tools/audit_upstream_hardware_start.py --replay Analysis/NEW-start-replay.json --output Analysis/NEW-full-start-audit.json
+
+Original program construction now closes the preceding gap
+Tools/replay_upstream_program_constructor.py executes original4396C1A4,
+its virtual43B9FAE8 constructor and the original43B9E4A2 caller continuation.
+All0x9000 program bytes start poisoned. Eight mode0 cases generate316 bytes
+each; every generated byte matches the native synchronous return capture.
+No program input may be read before its native write. The whole captured
+344-byte slot prefix, including all328 request bytes, matches the return.
+Original code also writes slot+164=1; that field lies outside the captured
+prefix and is explicitly not claimed as a matched native data observation.
+
+The restored context includes all13 general registers and the caller's saved
+stack frame. Four address-conversion pointers come from the earlier hashed
+paused emulator capture. The56-byte bus mapping table matches stock AV-CAM,
+and all60 bytes around original kernel4004EA84 match stock vmlinux.bin.
+The private formatter C018 store/readback is configuration only. No device
+status, function result or success return is substituted.
+
+The independent program audit checks2,284 AV-CAM and6 kernel instruction
+windows, rejects four changed-evidence controls, and proves all192 program
+bytes consumed by each original start call are among those316 generated bytes.
+Receipts:
+  yc-upstream-mode0-program-replay-20261205-v7/result.json
+  yc-upstream-mode0-program-audit-20261205.json
+  yc-upstream-full-start-replay-20261205-v10.json
+  yc-upstream-full-start-audit-20261205-v2.json
+Construction receipt SHA256:
+fc3cb723998617e26aaf611a86e1d37c6257baa39f336cbca4858fb02c98e45b.
+The v10 start receipt adds read-offset coverage to the passing v9 replay;
+its SHA256 is9423e6d0ba7952efbb07675deeb915707e877b5c1d15929b8e42041dee07afdb.
+
+Tools/replay_constructed_upstream_start.py then supplies these reconstructed
+programs directly to the original start routine. All eight calls return with
+the same85 device accesses while every unused program byte remains poisoned.
+A changed line-width byte at program+1A9C is rejected at original43B9F012:
+the resulting F38812A4 store differs from the observed native value0790.
+Receipt: yc-upstream-constructed-start-replay-20261205.json.
+
+Failed constructor receipts are retained with their exact script versions:
+initial used an incorrect outer return assumption; v2 lacked the converter
+import; v3 lacked formatter scratch; v4 lacked the bus-table pointer; v5
+restored only argument registers, omitting the caller's preservedR5; v6
+rejected the caller's ready flag because it lies beyond the captured prefix.
+These were isolated harness context gaps, not physical firmware failures.
+The v7 success retains the precise observation limits instead of inventing
+an uncaptured flag value or replaying previously captured output bytes.
+
+Additional reproduction, using fresh output paths
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_upstream_program_constructor.py --trial Analysis/yc-upstream-unit2d9-start-qemu-20261205-v9 --output Analysis/NEW-construction
+  python Tools/audit_upstream_program_constructor.py --construction Analysis/NEW-construction --start Analysis/yc-upstream-full-start-replay-20261205-v10.json --output Analysis/NEW-construction-audit.json
+  wsl.exe -d Ubuntu -- bash Tools/run-arm-replay.sh Tools/replay_constructed_upstream_start.py --construction Analysis/NEW-construction --start Analysis/yc-upstream-full-start-replay-20261205-v10.json --output Analysis/NEW-constructed-start.json
+
+Remaining boundary
+The original HD upstream request compilation, mode0 program construction and
+register start contract now have matching replays. This does not provide
+native pixel conversion, correct source packing, useful10-bit precision,
+4K operation or Beaune encoding. Next establish the native4K source/pool
+configuration and implement pixel delivery using verified format evidence.
+The existing synthetic byte transfer must not be presented as a successful
+recording or a camera patch. All GOALS.txt features still require end-to-end
+recording validation before a feature installer is appropriate.

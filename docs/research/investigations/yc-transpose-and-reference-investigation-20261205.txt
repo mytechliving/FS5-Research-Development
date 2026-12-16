@@ -1,0 +1,148 @@
+YC source layout and same-family reference investigation, 2026-12-05
+
+Outcome
+----------------------------------------
+No decoded source surface, native 4K 10-bit recording, validated feature RAM
+patch or installer. Work in this pass was offline: saved FS5 data and a public
+Sony reference package. No physical camera operation occurred. No QEMU model
+was changed and no new full-system QEMU recording trial ran in this pass.
+
+Transposed-field hypothesis
+----------------------------------------
+Tools/probe_yc_transposed_fields.py checks plane-major fields in each retained
+64-byte packet. Tested strides16/32/64 bits correspond to16/32/64 samples per
+packet, with8/10/12/14/16-bit fields wherever they fit, either significance
+direction, every sample/plane start, byte-unit reversals1/2/4/8 and both bit
+orders. The field need not begin at the packet start. These are hypothetical
+layouts, not values read from a firmware format specification.
+
+The script verifies both source files against their original complete-transfer
+receipts, then examines two1920x1080-byte prefixes separated by1FA400 in each.
+It uses the same five separately calibrated Beaune input images as prior work.
+The captured ARM buffers were reused after Stop and remain unpaired with any
+specific recorded frame. References are same-scene statistics only.
+
+40,704 nonconstant parameter combinations were evaluated against24 targets
+(Y/U/V means or first samples in64x1,32x2,16x4,8x8 layouts). Only the first
+21,600 packets of the first extent are used for candidate selection. The final
+10,800 packets of all four extents provide validation, without reselection.
+The run exits0 in95.28 seconds. Controls include eight independently packed
+literal values, sixteen16-bit basis vectors, reversed significance and overrun.
+
+The byte/bit permutations repeat some actual mappings. The separate
+Tools/summarize_yc_transposed_fields.py collapses those repetitions, verifies
+all duplicate training scores and independently checks the best24 distinct
+mappings directly against raw physical bit positions. There are13,408 distinct
+mappings and27,296 duplicate parameterizations. All96 direct-mapping rechecks
+agree. Different mappings can still correlate or agree on constant bits.
+
+Best training correlation is-0.3091796 with64x1 luma means. Its held-out
+correlations are-0.3448977,-0.3355907,-0.3353694,-0.3339812. This candidate reads
+physical LSB bit indices387,403,419,435,451,467,483,499. The largest absolute
+validation correlation among the selected24 candidates is0.3449134.
+These weak relationships do not identify pixels, a codec or sample precision.
+No hypothesis is installed into QEMU. Predictors, signed deltas, variable
+coding and transforms remain outside this field search.
+
+Authoritative receipts:
+  Analysis/yc-transposed-field-search-20261205/summary.json
+  Analysis/yc-transposed-field-search-20261205/training.csv
+  Analysis/yc-transposed-field-search-20261205/distinct-summary.json
+The initial summary's top24 includes duplicate layouts; use distinct-summary
+for the de-duplicated candidate list. Both are retained without replacement.
+
+Native RDC table observations
+----------------------------------------
+The four words at43702A48 also occur at43C173AC:
+  20001000 3FFE2C00 14000800 2FFF2000
+Their halfwords are4096,8192,11264,16382,2048,5120,8192,12287.
+Retained SA parameter builder43A00658 assigns the same eight14-bit fields.
+This establishes shared constants between those configuration paths, not
+their hardware operation, a Huffman codebook or the recording YC format.
+The earlier native RDC register replay already witnesses the first copy's
+MMIO stores. The newly saved table observations do not add a pixel execution.
+
+Two candidate string references were selected and reviewed in retained
+decompiler output.438EB640 has a separate class8 resource/start/release path;
+438EEF48 logs an EBC-named error after43B3405A. Names and nearby constants do
+not prove that either handles the retained YC packets. The bounded PIC scanner
+found no direct reference to43C173AC; its scanning limitations still apply.
+Evidence: yc-rdc-fixed-tables-20261205.json,
+yc-rdc-table-consumer-candidates-20261205.json,
+yc-rdc-branch-callers-20261205.json.
+
+Public Sony ILCE-6000 reference package
+----------------------------------------
+The existing emulator derives from an A6000/CXD90014 port. A public firmware
+image for that family was obtained to check for a missing EBC decoder module.
+This is a comparison source; none of its binaries is installed into the FS5
+emulator or proposed for the physical camera.
+
+Sony support identifies version3.21 and216,393,792 bytes:
+https://www.sony.com/electronics/support/e-mount-body-ilce-6000-series/ilce-6000/downloads/00015954
+Documented public download URL:
+https://support.d-imaging.sony.co.jp/download/IMT/Update_ILCE6000V321.exe?fm=am
+Observed redirect:
+https://di.update.sony.net/IMT/Update_ILCE6000V321.exe
+The download URL was located through:
+https://github.com/CliffVale/sony-a6000-firmware-research/blob/main/docs/02-phase1-unpacking.md
+
+Windows urllib requests to support pages returned403; its CDN request failed
+local certificate-chain verification. curl8.13.0 with Windows Schannel then
+downloaded the package with certificate verification enabled. The updater was
+never executed. Its complete SHA256 matches the existing reference repository:
+  0c3e61b03daafa469f4dfcb04decf0983088e609d7c32a29f356dab57ce45d57
+
+The existing sony_updater_payload.py parsed UFU records through DEND at
+source offsets80242..CB9F2DA exclusive, yielding212,988,056 bytes, SHA256
+  29aef21ab9b5c2e98388974ac9749c2cbfb1815273b444e62f2e41398aa8892f
+Unblob was unavailable in the Windows environment. The existing vendor-aware
+fwtool.py at commitcdba742b73eed5981480c326aeb30033aabf0223 unpacked the payload
+with its CXD90014 parser. It exited0 in98.35 seconds. Original inputs remain
+separate from extraction output. Source, headers, log and execution receipt
+are retained under Analysis/a6000-ebc-reference-20261205.
+
+Tools/audit_a6000_reference.py independently checks all five compressed
+partitions against the package's part_image.sum lengths and CRC32 values.
+It re-parses the decompressed main/system filesystems and compares every
+sabin member plus AV-CAM to extracted bytes. All checks pass. This reuses the
+same filesystem parser; it is an independent pass, not an independent parser.
+
+There are73 files in those two sabin directories:4 main and69 system.
+These directories contain both programs and coefficient data, so73 is not
+a count of demonstrated executable codecs.60 same-named files exist at the
+corresponding FS5 locations;39 have identical complete bytes. No named EBC
+file is present. A broad filename substring scan hits libwebcore.so; this
+is an unrelated lexical match, explicitly separated by the v2 audit.
+The initial audit used broad/program-oriented labels; its source is archived
+as audit_a6000_reference_v1.py and its receipt remains audit.json. Use
+audit-v2.json for the corrected labels and EBC-token search.
+
+Reference AV-CAM is11,427,236 bytes, SHA256
+  b60c845ccb90c0ff86b7f62f1f3f2ecda714aa20c37805959ebee2b429e56bb9
+It retains sa_func_DECOMP, Stage_Decomp and CompDecompController strings.
+These shared framework strings do not establish a usable EBC module. The
+warm-boot nflasha5 and compressed Android assets were not decoded as RAM/code
+in this investigation. Filename absence cannot exclude equivalent computation
+under another name. FS5 main/system firmware identities are unchanged.
+
+Local archive member-name search additionally found no ebc/sabin/yccomp names
+in the four supplied repository ZIPs or the prior av-cam detail ZIP. This is
+a member-name inventory only, not a content or nested-container exclusion.
+Evidence: Analysis/yc-archive-name-search-20261205.json.
+
+Reproduce from workspace root
+----------------------------------------
+Tools/video-venv/Scripts/python.exe Tools/probe_yc_transposed_fields.py --output NEW-search
+Tools/video-venv/Scripts/python.exe Tools/summarize_yc_transposed_fields.py --input NEW-search --output NEW-distinct.json
+python Tools/audit_a6000_reference.py --output NEW-reference-audit.json
+
+Next discriminating work
+----------------------------------------
+Do not expand guessed field searches merely to obtain a plausible-looking
+image. Establish the YC compression block's actual parameter/bitstream
+contract or find a software implementation tied to it. Shared RDC/SA constants
+and directory names have not made that connection. Beaune picture ingestion
+and codec/accelerator execution also remain incomplete. Only an end-to-end
+native encode with demonstrated10-bit source preservation can validate the
+requested patch; no packaging gate is passed by these offline results.

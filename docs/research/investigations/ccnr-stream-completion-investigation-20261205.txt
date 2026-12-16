@@ -1,0 +1,98 @@
+CCNR streaming callbacks and the HD buffer-retirement boundary
+2026-12-05 client date. Local emulator and saved evidence only.
+
+Outcome
+The stock streaming producer supplies a null CCNR completion callback. A
+fresh full-system trial confirms this across262 submissions,227 on lane0 and
+35 on lane1. Therefore a missing callback is not demonstrated as the cause
+of the absent image in this path. The reference PPU completion timer was not
+enabled. CCNR pixel processing, native Spica output and Beaune encoding are
+still missing; no working4K10-bit422 clip, feature RAM patch or installer exists.
+
+Original interrupt contract
+AV-CAM SHA256:
+50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+Original descriptors at44057A4C/44057A5C contain{2,74/75,0,handler|1}.
+Handlers436F960C and436F9680 call436FD03C to read core+610 and436FD014
+to write the same value back. Their callback error argument is
+bool(status &0F000000). No success/done-bit predicate guards the callbacks;
+status0 also dispatches registered callbacks. Callback0 receives(error,lane);
+callback1 receives(error), with no promised second argument.
+Callback tables are43EE7840 and43EE7848, indexed by lane*4. Debug byte43FE6158
+controls optional logging. Setter436F95FC writes the second table. Original
+4386A65C calls436FA004(handle,0,status), which installs this null callback.
+
+Fresh Ghidra exports recover the two exact ISR entries and their status
+accessors from the existing project in read-only mode. Original instructions
+are independently executed by Tools/replay_ccnr_interrupt_policy.py. Its80
+authored cases cover both lanes, ten status patterns and four callback masks.
+Callback boundaries record arguments and clobber volatile registers; their
+implementations are not executed. Both callbacks still receive the correct
+error after clobbering. All cases read then acknowledge the expected bank.
+The authoritative v2 receipt pins the isolated ARM replay engine and permits
+only explicit mutable inputs. This is instruction-policy proof, not silicon
+W1C, GIC timing, image completion or buffer-ownership proof.
+
+Fresh native trial
+Analysis/ccnr-stream-policy-native-qemu-20261205
+Session: camera-session-20261206T012922Z-lujlobke
+UTC01:29:22 to01:31:40. QEMU and UI exit0; complete cleanup.
+QEMU SHA256 remains:
+0ea91a239865f4d2be83e4d94cfeb55c7cdcbf564ade4844005af543029af36a
+Observer has24 original-instruction sites; no firmware instructions change.
+262 submit/return hits,436 callback installations,610 start-accessor hits,
+one state initializer, zero CCNR IRQ74/75 handler entries. Every observed
+submit R1 and callback-setter R0 is zero. The first eight complete scopes
+are HD lane0; their16 entry/return callback-table snapshots are all zero.
+All35 later right-lane submissions also pass null callbacks. The table was
+not continuously watched, and these findings do not cover every camera mode.
+The observer and independent policy audits pass, with no relevant hit cap.
+
+Trace SHA256:
+25c5ef3b4a53c61115c2bfa9f2e1e45fa3f3e001211bb5742e6535a90b5e2be6
+Trial receipt SHA256:
+eeeeb4e711dcbab5e0e9686978341346794ebc87bc60cfb9e60468cae8033162
+VFX again transfers one2073600-byte labeled HD host fixture fromIIB3 to4.
+Both lanes have fault0. The host drains the output; every payload byte and
+sequence match. An independent VFX audit passes. Final screen, directly
+inspected, is XAVC2160/30p60 over black with an AE indicator. This is native
+menu progress, not a native picture or recorded clip. No CCNR pixel consumer
+is connected to the opaque IIB queue.
+
+Additional HD replay and its actual limit
+The first two original CCNR submit calls replay completely with captured
+inputs and device journals. Both match all12288 captured global bytes and
+status(1920,1920,540), requiring no extra first-read seed bytes.
+The third call stops after1028 of1036 journal events and4321 instructions,
+at an indirect service call through4355655C, with its target0 in this isolated
+replay. Retrying with30s instead of10s produces the same stop; it is not a
+time-budget issue. Original43928884 constructs a buffer-operation request
+and calls4355654C, whose dispatch chain loads the OS service table+2E4.
+The standalone replay does not capture/execute that service. Its raw-image
+fallback for this table must not be treated as synchronized runtime state.
+All262 full-system guest submits do return, so this isolated-harness failure
+is not evidence of a native QEMU stall or the earlier physical-camera stall.
+The failed whole-replay receipt, archived original tool and diagnostic receipt
+are retained. No service return is forged to turn it into a passing replay.
+
+The eight HD register journals use core024=1920,028=540,input400=64000000.
+Their4A4 output addresses rotate26C00000,26CFD400,26DFA800. Both additional
+formatters have geometry1920x540. These are observed register values, not a
+decoded pixel format. The distinct UHD contract remains in the prior report.
+
+Decompiler limitations
+The recovered initializer436F94DC decompiles its final OS dispatch imperfectly:
+Ghidra warns that it removed the later block. Original disassembly shows
+calls with74 then75. Do not use that initializer's pseudocode to assert only
+one interrupt was registered. Candidate PIC scans contain intervening-register
+false positives, particularly within436F8FC8; only reviewed ISR/setter and
+initializer references support the table addresses above.
+
+Next executable work
+Implement/calibrate actual Spica and CCNR pixel transformations and the
+downstream encoder input contract. Keep stream-mode callbacks optional as
+the original producer requests. If extending isolated HD replay, capture
+the OS service entry/return and actual table state in the same invocation;
+any boundary substitution must remain labeled as a component replay.
+Buffer geometry or synthetic10-bit values alone cannot validate native10-bit
+precision. All requested recording features remain open.

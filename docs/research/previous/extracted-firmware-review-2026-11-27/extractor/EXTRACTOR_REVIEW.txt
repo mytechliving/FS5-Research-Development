@@ -1,0 +1,112 @@
+Offline review of supplied extract_flash.py
+==========================================
+
+Reviewed inputs, without executing the extractor:
+  FS5_Extracted_Firmware/FS5_Firmware_Analysis/extract_flash.py
+  FS5_Extracted_Firmware/FS5_Firmware_Analysis/FS5_Firmware_Analysis.md
+  FS5_Extracted_Firmware/FS5_Firmware_Analysis/extraction_manifest.json
+  FS5_Extracted_Firmware/FS5_Firmware_Analysis/file_inventory.csv
+
+Extractor SHA-256:
+d96f0f4b3351a2797c1a06d7f2242dfe246cee91262bf3c7de1e04da456cf8e3
+
+Material findings
+-----------------
+
+1. HIGH: The documented Windows reproduction does not preserve this dataset's
+   case-distinct files on a normal case-insensitive destination.
+
+   Document lines 154-164 prescribe ordinary Windows extraction. The driver
+   keeps archive filenames (line 46) and creates regular files with xb
+   (line 59), without a collision mapping. The supplied manifest contains ten
+   pairs of distinct regular files that become the same case-insensitive path
+   under nflasha3_unpacked_unpacked/initrd.img_unpacked/lib/xtables:
+     libipt_TTL.so / libipt_ttl.so
+     libxt_MARK.so / libxt_mark.so
+     libxt_tos.so / libxt_TOS.so
+     libxt_SET.so / libxt_set.so
+     libxt_RATEEST.so / libxt_rateest.so
+     libxt_TCPMSS.so / libxt_tcpmss.so
+     libxt_CONNMARK.so / libxt_connmark.so
+     libip6t_HL.so / libip6t_hl.so
+     libipt_ECN.so / libipt_ecn.so
+     libxt_DSCP.so / libxt_dscp.so
+
+   All pairs have different source hashes. An xb collision raises before the
+   second entry is recorded, and the enclosing whole-archive catch at lines
+   83-86 or 121-124 aborts the rest of that archive traversal. Therefore the
+   documented Windows procedure cannot reproduce the declared complete,
+   zero-error tree without case-sensitive storage or collision-safe export
+   names with an original-path mapping.
+
+   The supplied extracted directory already demonstrates the loss: inventory
+   rootfs/lib/xtables/libipt_TTL.so expects 4616 bytes and SHA-256
+   eccbf43829d82de6ad1be9dfe71c7f256e23b5123b651b0ea7b5be72cbd9ff5e.
+   Reading that current Windows path instead yields 4672 bytes and SHA-256
+   56a2f973d13fe0a48986f81f032530b3a953b837c024f28fd9b45e1cae5c924e,
+   exactly the declared lowercase counterpart. The inventory's 912 included
+   paths reduce to 902 casefold-unique paths. This verifies an existing host
+   packaging/extraction issue; it does not show corruption of the camera dump.
+
+2. MEDIUM: Archive extraction failures do not produce a failing process exit.
+
+   Lines 83-86 and 121-124 append exceptions to errors and continue. Lines
+   125-130 write the manifest and print Done; lines 133-134 return normally.
+   Consequently an incomplete extraction, including the real Windows case
+   collision above, can finish with exit code zero. The printed error count
+   and manifest must be checked explicitly. The supplied errors=[] describes
+   its earlier recorded pass, not a guarantee of the documented Windows rerun.
+
+Reproducibility checks and supported claims
+------------------------------------------
+
+Local fs5-research/tools/fwtool.py has HEAD exactly
+cdba742b73eed5981480c326aeb30033aabf0223, matching document lines 163/172-173.
+git status --short was empty. No fetch, checkout, or modification was done.
+
+The driver requires Python 3.9 or newer because line 37 uses
+Path.is_relative_to; document lines 156-159 do not state that prerequisite.
+The generic 'python available on your system' instruction is insufficient for
+older Python 3 environments.
+
+The supplied manifest contains 2224 entries: 928 regular files, 105 directories,
+207 symlinks, and 984 special entries, with errors=[]. Its inventory contains
+912 included-file records totaling 138680852 declared bytes, matching document
+lines 138-141 as recorded counts. Those are manifest/inventory counts, not a
+claim that all distinct files survive in the current Windows directory.
+
+The two manifest records whose declared_size differs from size have
+declared_size=-1 for decompressed intermediate images. That is an unknown-size
+marker, not evidence of truncation. No other recorded regular file had a
+nonnegative declared_size differing from recorded size in this review.
+
+Path, bounds, and integrity limits
+---------------------------------
+
+The source image is opened rb (line 89); outputs use a newly created directory
+(line 31). Resolved archive destinations must remain under that directory
+(lines 35-39). Symlink targets are inventoried, not created (lines 71-74).
+These support the stated offline/no-input-write behavior in document lines
+167-168. No camera interaction or execution of extracted binaries is present.
+
+The driver bounds nonempty partition ends against source length (lines 90-99),
+then fwtool validates SDM magic/version (fwtool/sony/flash.py:25-35). The current
+table's 30 slots fit the 512-byte header. Short or oversized header counts
+raise during unpacking rather than receiving a separate format diagnostic.
+
+Regular-file extraction counts bytes and hashes the emitted stream, caps each
+file at 2 GiB, and limits recursive archive nesting (lines 41-69). It does not
+compare known item.size with final extracted size. Raw partition records use
+the declared partition size without separately counting transferred bytes
+(lines 107-115). These are integrity limitations, not evidence that the current
+recorded pass was short. Some archive readers independently enforce lengths.
+
+Only recognized archives are recursively extracted. An empty errors list is
+not a filesystem consistency check or proof that every source byte was parsed.
+Detection calls at lines 78 and 117 are outside the corresponding extraction
+try blocks; a fatal detection or earlier I/O failure can terminate before the
+final manifest is saved. The manifest itself records source name/size but not
+the source SHA-256 or tool commit; the surrounding document supplies those.
+
+No supplied files were changed. No hardware, console, acquisition script,
+service-entry logic, or native firmware-handler analysis was accessed.

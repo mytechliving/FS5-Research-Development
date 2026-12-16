@@ -1,0 +1,178 @@
+va,subsystem,purpose,basis,source
+0x43541000,Header and startup,Control-transfer entry at offset zero of the ORIL application mapped by LIRO.,Static trace,bionz-x-research-main/emulators/fs5/docs/BOARD_BRINGUP.md
+0x435db574,Thumbnails and playback,Prepares the thumbnail pin transfer and runs pin-release cleanup when submission fails.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x4360929c,Recorder and codec,Forwards encoder sequence requests from the ARM wrapper toward codec command submission.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4360c900,Recorder and codec,Selects the normal or short IDR interval for codec command 0x1A.,Static trace,fs5-research/analysis/retool/FS5_V403_RECORDING_OPTIONS_AND_COVERAGE.md
+0x4360c99c,Recorder and codec,Submits the closed-GOP control change for codec command 0x19.,Static trace,fs5-research/analysis/retool/FS5_V403_RECORDING_OPTIONS_AND_COVERAGE.md
+0x4360cfb4,Recorder and codec,Selects the recording-template row used by the initialization and sequence builders.,Native replay,fs5-research/scripts/fs5_recorder_family_review.py
+0x4360d280,Recorder and codec,"Copies the selected 56-byte Beaune initialization template, including width, height and mode.",Physical + replay,fs5-research/analysis/retool/FS5_V403_FRAME_HANDOFF.md
+0x4360d2c4,Recorder and codec,Builds the AVC sequence parameters from the chosen 64-byte preset.,Physical + replay,fs5-research/analysis/retool/FS5_V403_FRAME_HANDOFF.md
+0x4360d568,Recorder and codec,Builds recording parameters from the separate template family used by MXF SSTP and HD422.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4360e97c,Recorder and codec,Adjusts the chosen encoder initialization mode using frame-rate and crank parameters.,Native replay,fs5-research/scripts/fs5_record_route_candidates.py
+0x4360f4ac,Recorder and codec,Activates the external encoder and queues initialization command 0 when encoder state permits.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4360fa70,Recorder and codec,"Dispatches explicit codec errors including unsupported mode, illegal vertical sync and media-processor timeout.",Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4360fc84,Recorder and codec,Handles the stream-end codec result.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4360fe24,Recorder and codec,"Handles encoded access-unit write-pointer notifications using the access-unit index, subtype and new pointer.",Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4361055c,Frame transfer and display,Initializes the encoder command envelope including its command identifier.,Static trace,fs5-recording-mod/validate_mod.py
+0x43610c0c,Recorder and codec,Handles the activation reply and invokes sequence setup through the encoder vtable.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43611550,Recorder and codec,Runs the internal encoder activation command.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43612e90,Picture profiles and metadata,"Constructs a 20-byte RDD 18 metadata item from colorimetry and capture-gamma inputs, with format and output-size checks.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43612fe4,Picture profiles and metadata,"Builds a 20-byte RDD 18 metadata item selected by cached capture gamma and format, rejecting a short destination.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43613170,Picture profiles and metadata,Serializes an RDD 18 metadata item on supported formats and returns the emitted 20-byte length or zero.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43615068,Frame transfer and display,Transports a VIO activation packet.,Static trace,fs5-recording-mod/validate_mod.py
+0x436150f8,Frame transfer and display,Chooses the VIO timing mode and submits activation for supported width and height combinations.,Native replay,fs5-recording-mod/validate_mod.py
+0x436154ac,Recorder and codec,Sends the 12-byte VIO frame submission message.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4361553c,Frame transfer and display,"Selects a YC descriptor by frame timing and submits its address to VIO, optionally reusing a cached surface.",Physical + replay,fs5-research/scripts/fs5_arm_vio_handoff.py
+0x43616c40,Recorder and codec,"Checks available HCM slots, copies the command according to its word count, and rings the PCIe push doorbell.",Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4361b394,Recorder and codec,Notifies the encoder manager of recording start and advances eligible manager states.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43620090,Recorder and codec,Copies incoming YC frame descriptor fields into the pin manager's recording structures.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43620374,Recorder and codec,Delivers incoming YC frame message 0x0102 to the recorder pin manager.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x436224d4,Recorder and codec,Acquires the synchronization semaphore used before scheduling encoder video input.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x436229e4,Thumbnails and playback,"Compares thumbnail start times across encoder instances, records the synchronization choice and notifies the selected control object.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43623304,Recorder and codec,Selects the primary and secondary codec hardware from recorder format and image geometry.,Native replay,fs5-research/scripts/fs5_recorder_family_review.py
+0x4362b72c,Thumbnails and playback,"Reports the thumbnail start settings to the recorder trace, including thumbnail ID, original and VGA targets, and original dimensions.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x4362ccdc,Recorder and codec,Publishes notification events for video and audio access-unit pointer changes.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x4363652c,Recorder and codec,Handles AVSC encoder start by copying ring addresses and indices and publishing the start notification.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43684860,Recorder and codec,Submits the dedicated RAW video-output resource command.,Static trace,fs5-research/analysis/retool/FS5_V403_RECORDING_OPTIONS_AND_COVERAGE.md
+0x4368a730,Recorder and codec,Requests RAW streaming on the video-output route.,Static trace,fs5-research/analysis/retool/FS5_V403_RECORDING_OPTIONS_AND_COVERAGE.md
+0x436b96a0,YC metadata and memory,Interprets the SSYC type-0 metadata and sets the display pipe's DCD enable flag.,Physical + replay,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x436ba040,Display effects and DFE,Builds overlay parameters from the selected display pin and copies a 136-byte OSD configuration before updating geometry.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436bab40,Thumbnails and playback,Determines whether the video-display context represents movie playback by examining input state and YC information.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436bae00,YC metadata and memory,Retrieves SSYC entry type 0 and passes its payload to the VDF DCD configuration method.,Static trace,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x436c0dbc,Display effects and DFE,"Executes the display line-output pin command, checking current output state and incoming pin information.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436c610c,Thumbnails and playback,Queries the playback YC parameters and tests the mode byte when deciding whether movie playback is active.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436cd318,Display effects and DFE,"Collects locked autofocus window indices for the secondary AF overlay set, filtering the window mask and lock flags.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436cd3d0,Display effects and DFE,"Collects locked autofocus window indices for the primary AF overlay set, filtering the window mask and lock flags.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d3734,Display effects and DFE,Applies panel brightness using the output-specific brightness accessor and chosen panel parameters.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d38ac,Display effects and DFE,Applies the video panel's color-temperature setting with output-selection checks.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d393c,Display effects and DFE,Selects the subsystem accessor for the requested output and passes its panel-depth setting to the display backend.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d3a28,Display effects and DFE,Selects the appropriate peaking accessor for the target output and applies its settings.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d3abc,Display effects and DFE,Selects the target output's zebra accessor and applies the zebra display parameters.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d3b4c,Display effects and DFE,Resolves output-specific timecode settings and gates the displayed timecode according to panel and video state.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436d3c50,Display effects and DFE,Applies OSD luminance through the panel subsystem accessor according to the selected display output.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436dc948,Thumbnails and playback,Generates and fills a resize parameter block for 4K movie playback using the selected output and input geometry.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x436e8af4,Display effects and DFE,"Activates a VEF video effect, including the traced color-bar pattern request.",Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43709728,Sensor and imager,Selects the DCI imaging descriptor including intermediate and active crop geometry.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43709928,Imager state and settings,Participates in configuring the camera's event comparator timer for frame callbacks.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x4370b238,Image statistics,Programs the OPD raw-buffer address with its high address bit removed.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x4370c438,Super Slow Motion,"Builds the DFE GetBuf descriptor with group bytes, pictures per group and the capacity argument.",Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x4370c4cc,Super Slow Motion,Configures the DFE resource for capture or transfer and applies its mode-specific buffer parameters.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x4370dd40,Display effects and DFE,Waits for DFE read and write channels to reach their expected state.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x4370de0c,Super Slow Motion,"Computes the DFE capture group size from the selected geometry record, metadata size and group count.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x4370eb18,Super Slow Motion,Looks up the number of pictures per DFE storage group by mode.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x4370f20c,Display effects and DFE,Polls the DFE R0 read-channel status.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x4370f464,Display effects and DFE,Polls the DFE W0 write-channel status.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x4370f598,Display effects and DFE,Polls the DFE W1 write-channel status.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43713840,Sensor and imager,IMX110 driver constructor registers 25 sensor mode identifiers.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43714800,Imager state and settings,Forwards the IMX110 initialization request toward receiver calibration.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43714824,Sensor and imager,Runs the initialization method in the IMX110 driver vtable.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43714d68,Imager state and settings,Programs the receiver calibration values after the first wait.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x437d4ae0,Super Slow Motion,Returns the nominal base timing used to derive high-speed capture cadence.,Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x437d7e34,Display effects and DFE,Processes a VD sequence event with the current frame number.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x437d83a8,Imager state and settings,Schedules the native frame callback through the event comparator timer.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x437d8918,Imager state and settings,"Dispatches scheduled per-frame camera operations, including advancement of the statistics load counter.",Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x437db878,Super Slow Motion,"Starts, acquires or releases external image storage according to the requested operation.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437dbf1c,Super Slow Motion,Translates a camera-mode identifier to the digital front-end mode used for buffer sizing.,Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x437dc110,Super Slow Motion,Configures the camera DFE for a new imaging mode and can reinitialize the capture ring when the mode changes.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437dc414,Super Slow Motion,Initializes high-speed frame capacity by dividing the DFE budget by group bytes and multiplying by pictures per group.,Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x437dc4fc,Super Slow Motion,Returns the current high-speed ring capacity in picture positions.,Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x437dc508,Super Slow Motion,Stores a pending frame threshold and the associated callback.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437dc520,Super Slow Motion,"Advances the circular write position, saturates the valid picture count and services a queued frame threshold.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437dc5a8,Super Slow Motion,Discards one valid buffered picture when multiple pictures remain and advances the circular read position.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437dc600,Super Slow Motion,Advances the high-speed read cursor by a requested number of pictures while retaining at least one valid picture.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437dc65c,Super Slow Motion,Checks the requested transfer frame count against the valid buffer and adjusts the read cursor.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x437e082c,Imager state and settings,"Sets up camera operations, including the statistics reset for operation index 0x16.",Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x437ed3b8,Imager state and settings,"Collects camera control inputs, evaluates the requested state and copies completion status.",Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x437f6064,Imager state and settings,"Evaluates a readiness input from the requested, previous and completed camera states.",Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43800e40,Picture profiles and metadata,Derives the YC capture-gamma identifier from camera parameters including color mode and picture-profile mode.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43804bbc,Imager state and settings,Checks camera-state prerequisites for the requested state.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x438175ec,Imager state and settings,Converts dependency states in the 0x0Axx range into imager states through a lookup table.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43851770,Imager state and settings,Publishes the imager output state into the dependency controller's completion slot.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43856d88,YC metadata and memory,Constructs ImageParam_Sync and initializes its first 40-byte memory handle.,Static trace,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x43857ca4,Super Slow Motion,"Selects camera-sequencer modes, including distinct Super Slow Motion buffer and transfer branches.",Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x4385b1b0,Super Slow Motion,"Computes the Super Slow Motion usable frame count, cadence and capture time, including the ten-position reserve and optional half window.",Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x43866414,Super Slow Motion,Runs the Super Slow Motion image-processing sequence including strip processing and capture-stage resource calls.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43867f58,Super Slow Motion,Runs the split Super Slow Motion image sequence and selects the auxiliary DMM unit according to image width.,Physical + replay,fs5-research/scripts/fs5_hfr_shared_image_units.py
+0x43899164,Imager state and settings,"Compares cached and current imager status, then applies gates to the readiness input.",Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43928c24,YC metadata and memory,Allocates a new image-memory handle and records segment addresses and lengths.,Static trace,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x43928d00,YC metadata and memory,Allocates a shared image-memory handle and records the returned extents.,Static trace,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x4393122c,AVCHD encoder,Initializes the Mojito AVC encoder and calls configuration validation.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43931e40,AVCHD encoder,"Validates Zima input geometry, accepting the tested progressive HD control and rejecting both tested 4K widths.",Native replay,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x43932e40,AVCHD encoder,Checks the encoder configuration including the Zima geometry validator.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43939058,AVCHD encoder,"Looks up an AVCHD height and cadence pair, returning an error for both tested 2160-line widths.",Native replay,fs5-research/scripts/fs5_avchd_geometry_review.py
+0x4393919c,AVCHD encoder,Builds AVCHD recording parameters and propagates the frame-rate lookup error before quality selection.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43954ee0,Display effects and DFE,Applies DCD register settings used by the display formatter.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x4397f654,Frame transfer and display,Checks AIF handle state and schedules a transfer on the active input channel or channels.,Physical + replay,fs5-research/scripts/fs5_arm_vio_handoff.py
+0x4399b8b4,Display effects and DFE,Configures the paired display DCD banks from the preview descriptor.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x439b5b70,Front panel and controls,Compares the two front-controller supply samples with configured battery thresholds.,Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x439b6a18,Front panel and controls,"Extracts year, month, day and time fields from the front-controller receive packet.",Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x439b9b98,Front panel and controls,Completes a clock-setting request by checking acknowledgement status and the echoed date.,Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x439baae4,Front panel and controls,Interprets the supply-presence and smart-battery status byte.,Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x439badc0,Front panel and controls,Decodes the front-panel key word including the power-switch bit.,Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x43a177a4,Image statistics,Accepts the stock descriptor header for a frame-statistics buffer.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a17f08,Image statistics,"Completes a statistics buffer and publishes frame metadata, conditionally collecting raw OPD input.",Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43a2255c,Imager state and settings,Advances the enabled statistics loading counter on a native per-frame callback.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a22b5c,Imager state and settings,Resets the statistics pipeline load-delay state during operation setup.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a23960,Imager state and settings,Gates statistics collection on the load-delay counter and pipeline state.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a24e78,Image statistics,Supplies the header used when populating native statistics descriptors.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a3cc70,Imager state and settings,Marks imager initialization busy and queues the worker.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a3ccc0,Imager state and settings,"Advances the imager state machine, triggering initialization and waiting for the worker busy flag.",Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43a5b2cc,Image statistics,Publishes the raw statistics-buffer pointer through the OPD register path.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43a5b4d8,Image statistics,Collects raw OPD statistics for the eligible input-buffer tag.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43a6f994,Frame transfer and display,Retrieves current output metadata used by encoder operations.,Static trace,fs5-recording-mod/validate_mod.py
+0x43a8752e,Frame transfer and display,Extracts type-2 timing metadata from a retained frame descriptor.,Physical + replay,fs5-research/scripts/fs5_arm_vio_handoff.py
+0x43a8774a,Recorder and codec,Returns the surface-address field stored at offset 0x3C of a video descriptor.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43a9d370,Recorder and codec,Receives the forwarded codec command on the ARM sequence submission path.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43a9d440,Recorder and codec,Polls for a codec result and normalizes the empty-queue return.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43a9e422,Recorder and codec,"Handles recording-controller operations, including the phase-two transition for a start request.",Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43a9eb5a,Recorder and codec,Polls controller deadlines and errors and can signal successful start before an encoded picture arrives.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43aa1c40,Recorder and codec,Receives the decoded codec error result reported by the ARM dispatcher for result 0x05.,Physical + replay,fs5-research/analysis/retool/FS5_V403_FRAME_HANDOFF.md
+0x43aa1d02,Recorder and codec,Forwards the ARM codec-sequence packet to the encoder transport.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43aa26b2,Recorder and codec,Queues an encoder command on the path used to submit initialization command 0.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43aa7044,Frame transfer and display,Supplies the current frame counter used in VIO frame selection.,Static trace,fs5-recording-mod/validate_mod.py
+0x43aa73ae,Frame transfer and display,Supplies the VIO transport interface.,Static trace,fs5-recording-mod/validate_mod.py
+0x43aa8be8,Recorder and codec,Returns an AVSC status response.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43aaeb58,Display effects and DFE,Compares the requested color-bar state against its cached state and posts a change only when they differ.,Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43ab915a,Recorder and codec,Handles encoder-unit completion notification.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43afec70,YC metadata and memory,Walks the SSYC entry directory for the metadata reader.,Static trace,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x43afec9a,YC metadata and memory,Looks up a requested entry in SSYC metadata.,Physical + replay,fs5-research/analysis/retool/FS5_V403_STOCK_YC_EXTENTS.md
+0x43b16f5c,Display effects and DFE,Processes the VEF input-pin message forwarded by SystemCmdPinSend.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43b18320,Display effects and DFE,Configures the color-bar effect backend in the VEF effect activation path.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43b1e0c6,Imager state and settings,Checks the second image input interface's run status while starting CamCore.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b1e7d6,Imager state and settings,Forwards the CamCore Start request to the image-input start logic.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b240a8,Imager state and settings,Reads the input interface run-control register for the CamCore status check.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b274c8,Imager state and settings,Participates in scheduling a frame callback with the comparator timer.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b278d2,Image statistics,Passes the raw OPD buffer address to the camera-interface register writer.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43b28768,Super Slow Motion,Supplies the 0x80000000-byte capacity argument for the DFE buffer calculator.,Native replay,fs5-research/scripts/fs5_hfr_capture_buffer.py
+0x43b2876e,Super Slow Motion,"Selects or reuses the DFE geometry class, including the previous class in transfer mode.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43b28d08,Display effects and DFE,Programs a DFE image transfer descriptor including destination and line-byte count.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43b28e9a,Display effects and DFE,Sets DFE transfer mode and arms the channel.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x43b2b250,Sensor and imager,Copies sensor geometry fields from the stock 72-byte rows into 100-byte runtime mode records.,Static trace,bionz-x-research-main/emulators/fs5/docs/RECORDING_PIPELINE.md
+0x43b2b838,Imager state and settings,Runs the delay loop used when polling receiver calibration.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b3df4c,Super Slow Motion,"Translates a camera mode, requests its DFE buffer info and copies the three descriptor words to the caller.",Static trace,fs5-research/analysis/av-cam-v403-2026-11-28/exports/av-cam-v403.decompiled-complete.c
+0x43b3fa6c,Imager state and settings,Selects the readiness routine using camera-object field 0x2C0.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b4047c,Imager state and settings,Builds the input fields for camera control readiness checks.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b406b2,Imager state and settings,Copies the evaluated camera-control status to the output record.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43b5271e,Imager state and settings,Dispatches a state and command pair to the matching camera operation.,Static trace,bionz-x-research-main/emulators/fs5/docs/NATIVE_SETTINGS.md
+0x43ba4bc6,Frame transfer and display,Updates the cached AIF transfer addresses for the supplied surface.,Physical + replay,fs5-research/scripts/fs5_arm_vio_handoff.py
+0x43badb58,Front panel and controls,Calculates the CRC used by the front-controller link.,Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x43baefce,Front panel and controls,Copies the front-key status record for the native input callback.,Static trace,bionz-x-research-main/emulators/fs5/docs/FRONT_CONTROLLER.md
+0x43bc474e,Image statistics,Returns the 0xF4C-byte size of the raw OPD statistics block.,Static trace,bionz-x-research-main/emulators/fs5/docs/VIDEO_SIGNAL.md
+0x4370c82c,Super Slow Motion,"Validates the active RIO resource ID, selects the DFE mode and passes the current slot offset to the RIO geometry programmer.",Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x4370c8e0,Super Slow Motion,Checks the RIO resource and starts the configured register channel when its mode is active.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x4370cbb4,Super Slow Motion,"Programs DFE HDMAC channel zero with the supplied source, destination and transfer count; the replayed RIO header uses three 32-bit words.",Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x4370d084,Super Slow Motion,Stages the supplied header words and submits a DFE DMA descriptor with bit 31 set on the destination slot offset.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x4370d940,Super Slow Motion,Programs the eight-byte-aligned RIO address and three companion geometry fields from the current or inherited capture layout.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x437dc0a4,Super Slow Motion,Classifies the camera mode into ordinary state 1 or buffered state 2 before DFE resource acquisition. Only the classifier prefix was replayed.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x437dc3a0,Super Slow Motion,Returns the next ring byte offset. Capture advances by a group and transfer drains pictures individually for the tested settings.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x437dc5e0,Super Slow Motion,Returns the circular write index multiplied by bytes per picture to form the capture-group offset.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x437dc5f0,Super Slow Motion,Returns the circular read index multiplied by bytes per picture to form the next transfer offset.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x43b2863a,Super Slow Motion,Chooses between two DFE RIO geometry layouts and preserves the cached choice when transfer mode 0x14 follows capture.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x43b3da5e,Super Slow Motion,Calls body 0x437dc2ac to stage a twelve-byte header with an alternating first byte and to pass the same slot offset to RioSet.,Native replay,fs5-research/scripts/fs5_hfr_rio_egress.py
+0x435d7e70,YC metadata and memory,Normalizes the encoder YC compression selector to 0 or 1. Unsupported inputs select 0 after a diagnostic.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json
+0x435d7eb0,YC metadata and memory,Reads image-size metadata from a queued YC descriptor and caches its geometry and compression flag for the overcrank recorder.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json
+0x435d8050,YC metadata and memory,Builds the overcrank video configuration. The cached YC compression flag supplies byte 0x20 of the 60-byte configuration.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json
+0x43a70fa2,YC metadata and memory,Copies the 56-byte image-size information block from the parsed metadata object to the caller.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json
+0x43a82b42,YC metadata and memory,Copies 26 bytes of YC geometry and compression information to the recorder state at offset 0x9c.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json
+0x43a82c0c,YC metadata and memory,Copies 26 cached bytes of YC geometry and compression information from recorder state offset 0x9c to the caller.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json
+0x43a874b6,YC metadata and memory,Reads the YC descriptor's image-size metadata into the caller's 56-byte destination and reports whether lookup succeeded.,Physical + replay,fs5-research/analysis/retool/FS5_V403_YC_COMPRESSION_HANDOFF.json

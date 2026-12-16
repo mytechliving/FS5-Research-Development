@@ -1,0 +1,123 @@
+FS5 V4.03 FIRMWARE PACKAGE STORAGE LAYOUT
+
+Scope: offline inspection of firmware.tar, its existing extracted files, manifests, mount/partition configuration and selected stock script paths. No camera/device access, execution of extracted code, payload building, service/Jiritsu dispatch tracing, or modifications to firmware. A separate numbered export and reproduction script were later added under this review directory to preserve case-colliding initrd files; existing firmware/extraction files were not altered. Boot/RAM mapping and updater.img native analysis are handled separately.
+
+EVIDENCE ROOTS AND IDENTITY
+R = [local path removed]
+T = R/firmware.tar_unpacked
+U = T/0700_part_image/dev/nflasha15_unpacked_unpacked
+S = T/0700_part_image/dev/nflasha3_unpacked_unpacked
+Host fwtool FAT/ext2 readers were reviewed and then used only to parse local image data for the final extraction comparison. No camera/extracted executable or firmware script was run.
+R/config.yaml:2 identifies CXD90014; :28-30 records model0x51040012, region0, version4.03. This is extracted package metadata, not a live-camera reading.
+R/firmware.tar:83,555,840bytes; SHA2566c549dc1a91be99b57fd003b3bffb5aabcff575b770fe9078968f713fe0d083d. Header at offset257 is ustar\0 followed by00.
+
+1. ARCHIVE COVERAGE VERIFIED
+Using the Python standard-library tar reader on the host, the archive has101 members:70 regular files and31 directories, with no symbolic/hard links at this outer TAR layer. Regular-file contents total83,484,021bytes.
+Every one of the70 regular members was compared byte-for-byte with its corresponding existing file under T: all match, none missing. Directory names were enumerated; Windows extraction ownership/mode preservation was not asserted.
+The eight stock *.sum manifests contain62 regular payload-file entries. Their hexadecimal size fields and CRC32 fields were independently recomputed against extracted data:62/62 match. The other eight regular archive members are those checksum manifests themselves. This verifies extraction/integrity consistency, not cryptographic authenticity of the Sony download or any currently installed camera state.
+Manifest sources: T/0101_config_sum/config.sum;0111_backup_sum/backup.sum;0301_partconf_sum/partconf.sum;0641_darwin_sum/darwin.sum;0651_prfile_sum/prfile.sum;0701_part_image_sum/part_image.sum;0801_appli_sum/appli.sum;1011_furud_sum/furud.sum.
+
+Payload groups (excluding checksum files):
+- 0100_config:2files/1,210bytes; mount.conf and big_backup.conf.
+- 0110_backup:7files/4,244,099bytes; MainDest.txt and six regional default backup profiles. These are package defaults, not a backup of this camera's current settings/calibration.
+- 0300_partconf:1file/4,114bytes; partinf.conf.
+- 0640_darwin:1file/166,128bytes; darwin_core.bin.
+- 0650_prfile:42files/1,005,992bytes; PMBP tree, including license material.
+- 0700_part_image:2files/76,133,008bytes; dev/nflasha15 and dev/nflasha3 only.
+- 0800_appli:6files/1,120,731bytes; tmp images/config.spec and setting configuration files.
+- 1010_furud:1file/802,638bytes; frd_top.bin.
+GPS, CA and genlock archive groups are present as directories but contain no regular payload files here.
+
+2. PACKAGE PARTITION MAP
+T/0100_config/mount.conf:10 names its fields DeviceNode,MountPoint,type,PartitionSize,ClusterSize. T/0300_partconf/partinf.conf:10 names start address,size,type,flag. Sizes below use MiB=1,048,576bytes, despite the comments saying MB. Start values are the package's storage-partition coordinates; they are NOT RAM addresses, Windows LUN numbers, CPU addresses or permissions to read a live device.
+
+Node        Start        Size MiB  Label / configured mount        Type          Evidence mount.conf / partinf.conf
+nflasha1    0x00040000      6       System updater / none           vfat          13 /13-14
+nflasha2    0x00640000     13       Settings /setting               vfat          14 /16-17
+nflasha3    0x01340000     30       Main /system                    raw           15 /19-20
+nflasha4    0x03140000     20       MPR flash backup / none         raw           16 /22-23
+nflasha5    0x04540000     60       Warm boot image /wbi            wbi           17 /25-26
+nflasha6    0x08140000      5       Jiritsu / none                  vfat          18 /28-29
+nflasha7    0x08640000      4       Rootfs /rootfs                  raw           19 /31-32
+nflasha10   0x08A40000     25       Work /tmp                       vfat          22 /40-41
+nflasha11   0x0A340000      6       Log /log                        vfat          23 /43-44
+nflasha15   0x0A940000    100       User /usr                       raw           27 /55-56
+nflasha23   0x10D40000      3       PMBP /PMBP                      prfile        35 /79-80
+
+The zero-size entries are exactly8,9,12,13,14,16,17,18,19,20,21,22,24,25,26,27,28,29,30. Some carry nominal Android/lens/music mount names but zero allocation in this configuration; their names alone do not prove those features exist.
+The first named partition begins at0x40000 and the last nonzero allocation ends at0x11040000. This table does not identify every lower-level NAND/reserved region, bad-block rule, translation layer or physical-chip capacity.
+The raw label in mount.conf describes updater treatment, not necessarily the filesystem inside a decoded image. The comment 'User(cramfs)' at partinf.conf:55 is inconsistent with the actual decoded image's ext2 signature; actual image bytes take precedence.
+Most materially, /tmp here is configured as flash-backed VFAT, not a universal RAM tmpfs. A different explicitly mounted tmpfs may exist elsewhere or in another boot mode; runtime mount evidence must decide that. No active mount was measured in this review.
+
+3. TWO COMPRESSED PARTITION IMAGES
+T/0701_part_image_sum/part_image.sum:2-3 names only dev/nflasha15 and dev/nflasha3. Both begin with ASCII TPZL. Host parser source fs5-research/tools/fwtool.py/fwtool/archive/lzpt.py:13-27 defines the LZPT header/magic and TOC; :34-52 describes block decompression. This audit read that source and examined headers, but did not redo LZPT decompression.
+
+nflasha3:
+- Archive compressed file12,369,952bytes; SHA256a737bed1a42cceb9f3375dfb93b6e6513a9c758224db4bf961ff93757c0e1151; CRC32 03a7785a matches manifest:3.
+- Existing generated nflasha3_unpacked is26,214,400bytes; SHA2560ba3918becb953d8c980e6a1762189d43cbaf17056ccf83ffcbaeef2d21d8f63.
+- Byte evidence: OEM mkfs.fat atoffset3; bytes/sector512 at11; sectors/cluster32 at13; FAT12 label at54;55aa boot signature at510. BPB sector count51024 describes26,124,288bytes, smaller than the generated file length, so do not equate trailing decoded padding with allocated FAT content. FAT parser definitions: tools/fwtool.py/fwtool/archive/fat.py:13-35,61-79.
+- Existing filesystem extraction S has8 direct regular files,21,162,082bytes total, when its separately expanded initrd directory is excluded. Files include av-cam.bin, vmlinux.bin, initrd.img, cmrbnb.bin, bonobo.bin, two sabin files and a lens-property binary.
+
+nflasha15:
+- Archive compressed file63,763,056bytes; SHA256815144cb1954d1db369bd18c6213102d1bf590d5d48a0b5b2027b613c6791189; CRC32 f4bb4e81 matches manifest:2.
+- Existing generated nflasha15_unpacked is131,465,216bytes; SHA256c014c996e2b51ea3c3b895fdb63c2bdb9c32bcc02f966930f125330a12bb132e.
+- Its ext2-family superblock starts at1024; magic53ef is at1080. There are128380blocks of1024bytes, exactly the file length; features compat0x38,incompat0x2,read-only-compatible0x1. Definitions in host parser ext2.py:9-25,54-68 corroborate the signature/block layout.
+- The compressed archive image fits within the configured100MiB partition; the expanded logical filesystem is larger. This is not by itself evidence of a partition overflow or a live-memory allocation; the storage/decompression layer must be considered separately.
+- Existing extraction U has598 direct regular files,106,404,601bytes total, excluding separately expanded bin/udtrbody.bin. Top-level directories include beaune,bin,kmod,lib,local,sabin,sbin,scenario,share,tool,wlan.
+- U/bin/udtrbody.bin is143,360bytes; first four bytes453dcd28 and the 'Compressed ROMFS' signature atoffset16 identify a CRAMFS-style embedded updater-body image. SHA256f1bf7e28fae513b6bf937fc3b231955c933ad756ed4d9e98a6862e8b08ca0087. A nested extraction already exists; its native contents are outside this report's audit scope.
+
+S/initrd.img is5,173,248bytes and also has ext2-family magic53ef at1080,5052blocks of1024bytes. SHA2567e440b81d0bd44f18c08bc8765820c30a6b826d3647882a69dcecdbf20db1a88. Root/boot-script interpretation is covered separately. av-cam.bin is12,014,616bytes, with ORIL bytes atoffset4 rather than ELF magic; vmlinux.bin is3,278,336bytes. Their memory addresses are not derived from the storage partition offsets above.
+Inner extraction verification: a subsequent read-only pass through the reviewed fwtool FAT/ext2 readers compared every regular-file entry in all three decoded images against the Windows folders. Main FAT:8/8 regular files match. User ext2:598/598 match. Initrd ext2:122/132 regular-file entries match; the remaining10 correspond exactly to case-colliding xtables names on the Windows extraction. Counts and omissions are detailed below. No filesystem image was mounted or executed, and the comparison did not alter the existing extraction. A separate case-safe export was subsequently created as described in section7.
+
+4. SETTINGS, LOGS AND DEBUG EVIDENCE
+T/0801_appli_sum/appli.sum:3-5 identifies tmp/images/image_cmn_32.uxc,tmp/images/image_cmn.uxc and empty tmp/config.spec; :8-10 identifies setting/kemco.txt,setting/ulogio.bin and setting/DmmConfig.bin. These archive paths describe update payload placement; they are not host-device mount paths.
+DmmConfig.bin:88,399bytes; SHA2568d683316002303c0d157b4e284fa3db8f1ed4e2f1ee077176c9fc2e98e54da88; CRC32a020cdd3. This is a useful stock memory-configuration reference, not a captured live allocator state or proof of an encoder mode.
+ulogio.bin:3,584bytes; SHA256be8674cfa2d06495df0121276d1b767ac72e03a7311809253119735df70f001d; CRC32102a9964. Its presence is logging/configuration evidence; no modification or interpretation as a universal debug enable switch is inferred.
+T/0100_config/big_backup.conf:1 names /setting/psd.bin. That path being preserved by an updater config does not mean its current camera-specific contents are included in this archive.
+U/bin/common.src:6-9 binds /setting to nflasha2 and /system to nflasha3 in updater-shell variables; :12-13 names writable VFAT options. These are stock source statements, not actions performed by this review.
+U/bin/doemparse.sh:8,11 names /proc/klog and /System.map as exception-log/symbol inputs. It adds /devel/usr/bin to PATH at5, so its script's presence does not prove all supporting debug tools/maps exist in a production boot. A proc path is generated runtime state, not necessarily a regular file returned by a service-file protocol.
+U/bin/ulogio.elf contains ASCII /proc/klog at fileoffset0x3204 and /proc/snsc_boot_time at0x3210. Binary SHA256b3f4888f7461502cd4c0bfd6539a4853bc34398d75100804168597f9d4855408. These string locations corroborate names only; no native function or dispatch was traced and no tool was executed.
+Stock /log allocation is concrete in mount.conf:23 and partinf.conf:43-44; the archive contains no live /log capture. Names of packaged mpr_viewLog.elf,ujlog.elf,netblog.elf and kikilog.ko are evidence of shipped components only, not proof that a host-accessible dump command or active logging channel is available.
+
+5. PRACTICAL INTERPRETATION AND UNKNOWNS
+The package supplies reusable offline baselines for system files, imaging software, default settings/configuration and two compressed partition images. It does not contain a complete physical-flash dump: there are no raw images of settings, live logs, warm-boot state, MPR backup or the other configured partitions. It does not contain the camera's current RAM, current backup/calibration data, dynamic mounts or boot-time allocator state.
+Archive member names under dev/ are ordinary files in this Windows extraction. They neither enumerate a connected USB LUN nor demonstrate that the named internal device can be read through mass storage. The package partition coordinates likewise provide no stock USB command, service authentication, or native-helper compatibility.
+For future analysis the sound starting points are exact stock images and manifest hashes, the partition/configuration map and separately established boot/runtime mappings. Safe live extraction feasibility remains unproven by this offline storage review. No live commands or runnable device-read recipes are provided.
+
+CONFIGURATION HASHES
+T/0100_config/mount.conf SHA256c655ef957e10cc729975d6af48be0c02bb5cb28a6dd8b39e1e1872049413710f
+T/0300_partconf/partinf.conf SHA256e98095265cbaad76db6227caf269411e85b81353648a35a3f950e2d6158e6762
+T/0701_part_image_sum/part_image.sum SHA2560bc247030d1767cdc4a88dbccf8cf227f84321240d7cda0d39115ad9a8b158bf
+T/0801_appli_sum/appli.sum SHA256179835d8042f77d41499d04b601d6a3a962a631057737d736b12b364cba53e80
+
+6. FINAL INNER-FILESYSTEM COVERAGE CHECK
+The host-only pass used reviewed fwtool/archive/fat.py readFat and archive/ext2.py readExt2 with64KiB content reads and SHA256 comparison to the existing files. An initial whole-content reader was stopped after excessive host processing time; the bounded chunked pass completed in2.4seconds. This was parser execution on files, not camera or firmware code execution. A second small pass confirmed all case-collision pairs.
+
+Image                           Direct regular files / matched  Other source entry counts                 Missing from Windows tree
+nflasha3_unpacked (FAT12)        8 /8                           2directories                              none found
+nflasha15_unpacked (ext2)        598 /598                       31directories,35symlinks                  all35symlinks
+initrd.img (ext2)                132 /122                       26directories,87symlinks,216block devices, all87symlinks,216block devices,
+                                                               282character devices,2FIFOs               282character devices,2FIFOs
+
+Thus the source images include122 symlinks and500 special entries that the corresponding host extraction folders do not preserve. Examples include /usr/bin/ulogio -> ulogio.elf, /usr/lib/libz.so.1 -> libz.so.1.2.3, initrd /bin/sh -> busybox, /etc/mtab -> ../proc/mounts, /lib/libc.so.6 -> libc-2.11.2.so, and many /dev entries. These device entries are filesystem metadata in an offline image, not currently enumerated or opened hardware.
+
+The132 initrd regular entries contain ten distinct pairs whose names differ only by case and whose byte contents differ. The existing Windows tree retains one content stream per pair. For each pair below, the first source content is not preserved under that Windows lookup; the second matches the stored host content. All names are within initrd's lib/xtables/:
+- libipt_TTL.so / libipt_ttl.so
+- libxt_MARK.so / libxt_mark.so
+- libxt_tos.so / libxt_TOS.so
+- libxt_SET.so / libxt_set.so
+- libxt_RATEEST.so / libxt_rateest.so
+- libxt_TCPMSS.so / libxt_tcpmss.so
+- libxt_CONNMARK.so / libxt_connmark.so
+- libip6t_HL.so / libip6t_hl.so
+- libipt_ECN.so / libipt_ecn.so
+- libxt_DSCP.so / libxt_dscp.so
+For example, source libipt_TTL.so SHA256eccbf43829d82de6ad1be9dfe71c7f256e23b5123b651b0ea7b5be72cbd9ff5e differs from libipt_ttl.so SHA25656a2f973d13fe0a48986f81f032530b3a953b837c024f28fd9b45e1cae5c924e; both Windows path spellings resolve to the latter content. The original initrd image retains both distinct entries and remains the authoritative source.
+
+This resolves the previous uncertainty about regular-file extraction coverage and identifies concrete Windows representation losses. It does not alter the original archive/image files, prove all Unix metadata was retained, or establish live camera readability. For complete Linux reconstruction, consume the original image with case-sensitive naming and its recorded link/special-file metadata; do not treat the current Windows tree as a complete reconstruction.
+
+7. CASE-SAFE INITRD EXPORT COMPLETED
+Created analysis/image-layout-review-2026-11-26/initrd-case-safe/ with132 regular files under unique numbered names0001.bin through0132.bin, plus manifest.json. All132 exported byte streams were checked against their source-image contents and reread from disk for SHA256 verification. All ten case-collision pairs are retained separately. Original firmware/image files and the existing extraction remain unchanged.
+The manifest records each original Linux path, exported filename/SHA256, mode, uid/gid, timestamp and size. It also records all87 symlink targets as metadata,26 directories,216block devices,282character devices and2FIFOs. None of those links or special nodes were created on the host. Device major/minor numbers and extended attributes are not exposed by this parser and are not claimed preserved.
+Host-only reproduction script: export_initrd_case_safe.py in this report's directory. It pins the source initrd hash/size, imports the reviewed host ext2 reader, uses only numbered host filenames, verifies all exported contents and refuses an existing output directory. It does not import/execute firmware, create device nodes, access a camera or build a bootable filesystem. The script was run once successfully and reported132verified regular files,10case-collision groups,87metadata-only symlinks and500metadata-only special entries.
+The numbered output is for offline analysis; interpret its files through manifest.json rather than treating .bin names as original firmware names. This restores the missing regular-file evidence without claiming the Windows extraction is a bootable Linux filesystem.

@@ -1,0 +1,89 @@
+FS5 AV-CAM sequence row to Beaune depth-control field
+2026-12-06
+
+Firmware identity
+-----------------
+Source: Camera Firmware Dumps/unpacked-local/nflasha3_unpacked_unpacked/av-cam.bin
+Size: 12,014,616 bytes; base VA 0x43541000
+SHA-256: 50b9fe88e23f0622517e94f27b1a5bfb1aa83f470f47ba16f85ee97f2ac33b5f
+
+Finding
+-------
+The AV-CAM 64-byte sequence rows selected by FUN_4360D2C4 carry byte +0x3C
+into the command-0x11 payload. The existing v4.03 Beaune replay reverses
+bytes within each 32-bit word between the ARM submission packet and HCM
+receive packet, so ARM payload byte +0x3C maps to HCM receive byte +0x3F.
+In the replay, HCM byte +0x3F is the tested sample-depth control. Therefore
+the AV-CAM table row is a statically supported source for the Beaune depth
+control in the normal command-0x11 path, subject to the exact row selected.
+
+Instruction and data evidence
+-----------------------------
+1. At 0x4360D2F4-0x4360D30A, FUN_4360D2C4 copies sixteen 32-bit words from
+   the selected 64-byte sequence-table row into the command payload.
+2. At 0x4360D2F0 the selected row index is shifted left six bits, confirming
+   a 64-byte stride. The table pointer recovered from 0x440B3094 is
+   0x43BE7AD0.
+3. The helper's explicit stores after the copy affect payload bytes +0x0B,
+   +0x25, +0x2B, +0x2F, +0x33, +0x38, +0x39 and related words; it has no
+   store to payload +0x3C. The +0x38 and +0x39 writes do not overlap +0x3C.
+4. FUN_4360E010 calls FUN_4360D2C4 at 0x4360E07E with the output buffer at
+   SP+8. It later calls FUN_43AB7BFC at 0x4360E0D4 and FUN_43AA1554 at
+   0x4360E0DC. FUN_43AB7BFC receives that buffer and writes fields only in
+   +0x0F..+0x17. FUN_43AA1554 reads +0x20..+0x27 and writes to a separate
+   object. For format code 6, FUN_4360E010 calls FUN_4360D5A8 at
+   0x4360E0EC; that helper writes fields only in +0x0F..+0x17. The later
+   byte stores at 0x4360E12A, 0x4360E13C, 0x4360E14C, 0x4360E152 and
+   0x4360E164 target payload offsets +0x39, +0x2B, +0x39 and +0x2F, not
+   +0x3C. No write to payload +0x3C was found along this path before the
+   command submission at 0x4360E174.
+5. For format code 6, width 1920 or 3840 and timing codes 0/1 select rows
+   33/34 in the bounded original-instruction selector replay. At row addresses
+   0x43BE8310 and 0x43BE8350, byte +0x0B is 0x7A (profile 122) and byte
+   +0x3C is 1. For the tested 3840/timing-code-6 case, row 41 at 0x43BE8510
+   has byte +0x0B=0x64 (profile 100) and +0x3C=0. The remaining labels of
+   timing codes 0/1 are not recovered, so do not name these modes from their
+   numeric codes alone.
+6. The offline v4.03 Beaune replay at
+   Previous Research/analysis/retool/FS5_V403_QFHD_HIGH10_PROFILE_COMPARISON.json
+   reverses each four-byte word (`struct.pack(">16I", *struct.unpack("<16I", arm_submission))`)
+   and confirms HCM byte +0x3F changes the parsed frame-format word from
+   0x40010000 to 0x44810000. With profile 122 plus depth selector 1, the
+   replay emits an SPS reporting profile 122, 4:2:0 and 10-bit. This is a
+   synthetic command/SPS result, not evidence of 10-bit input pixels or a
+   recorded frame.
+
+Evidence versus interpretation
+------------------------------
+Confirmed from instructions/table bytes: row +0x3C is copied into the ARM
+command payload; no later direct writer to that byte was found in the
+sequence-builder path; profile/depth metadata differ between the observed
+rows; the word-reversed Beaune replay treats the corresponding receive byte
+as a depth selector and generates a 10-bit SPS for the valid profile/depth
+pair.
+
+Strong interpretation: some stock AV-CAM modes may natively select a
+profile-122/depth-1 command row, while the tested QFHD/23.976 row selects
+profile-100/depth-0. This is only a firmware metadata path. It does not
+prove that those modes are exposed in the FS5 UI, that source pixels are
+10-bit, that the sensor/DFE outputs the required packing, or that the native
+recording controller reaches the row in a real take.
+
+Open items
+----------
+* Recover semantic names for timing codes 0/1 and the upstream writer of
+  object+0x114.
+* Identify object+0x1A18's writer and the selected secondary-table entries;
+  these can override sequence byte +0x0B but not the observed row's +0x3C.
+* Establish the configuration producer for key 0x00570004. In the observed
+  path it can replace profile 0x0B with 77 or 100 while leaving +0x3C alone;
+  a mismatch such as profile 100/depth 1 is not a valid AVC profile/depth
+  combination in the replay.
+* Follow the selected row through actual native HCM submission, Beaune
+  acceptance, input-buffer consumption, encoded frame output and MXF write.
+* Recover the 4096-wide DCI row path separately; the reviewed selector has an
+  exact 3840 comparison and does not prove row support for width 4096.
+
+No patch, camera write, or new recording was made. The source-level field
+mapping is stronger than a profile-name hypothesis but remains metadata-level
+evidence until a native frame is encoded and inspected.

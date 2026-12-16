@@ -1,0 +1,65 @@
+FS5 AV-CAM to Beaune profile-consumer boundary audit
+2026-12-06; read-only comparison of retained ARM and MIPS Ghidra artifacts
+
+Purpose
+Recheck whether the AV-CAM command-0x11 sequence profile byte has a proven
+consumer among the retained Beaune parser/header routines, keeping the
+separate activation record and video/codec behavior distinct.
+
+AV-CAM side confirmed
+The hash-matched v4.03 sequence builder FUN_4360E010 creates command 0x11
+and a 64-byte payload. FUN_4360D2C4 selects/copies a row and may overwrite
+payload byte +0x0B from its secondary table; FUN_4360E010 may overwrite that
+byte again from config key 0x00570004. The packet is submitted by
+FUN_43AA1D02 at 0x4360E174. This is a host-side packet construction/control
+path; static construction alone does not establish delivery or consumption.
+
+Beaune-side retained evidence
+- FUN_801405C4 processes an AVC set-command descriptor. It checks bit flags
+  at param_3+0x12 and, when bit 0 is set, calls FUN_80140B70; this is a
+  wrapper that calls FUN_80140DC0. Other descriptor bits can call alternate
+  setup helpers. The evidence is Ghidra pseudocode from the retained
+  `rea-spu-avc-header-functions` export, not original source.
+- FUN_80140DC0 resolves a memory handle via param_2+4, copies an internal
+  state block, and reads several fields from a table indexed through the
+  resolved address. It passes three table-derived values to FUN_80142F28
+  around its decompiled line corresponding to the source-level call shown
+  in `Analysis/rea-spu-avc-header-functions/functions/0x80140dc0.c`.
+- FUN_80142F28 updates words at the address held in `*param_1`, principally
+  offsets +0x0C and +0x520. Its branch inputs are param_2, param_3, param_4,
+  and param_1[0xB47]. These decompiled writes show configuration behavior,
+  but do not by themselves assign H.264 profile/chroma/depth semantics.
+- The current retained decompile index does not contain a function beginning
+  at 0x8013E188 or a body range covering that address. However, the existing
+  `FS5_V403_QFHD_HIGH10_PROFILE_COMPARISON.json` replay uses the original
+  MIPS routines by address and records the decoded firmware SHA-256. This
+  provides stronger execution evidence than the retained Ghidra function
+  index for this SPS path.
+- `FUN_80036A18` in the retained SPU host/command-check exports invokes a
+  callback through vtable slot +0x1C and, on result 5, posts event 0x15 via
+  `FUN_800345F0`. This is an error/validation path in the retained function;
+  it does not establish that AV-CAM command 0x11 reached the AVC set-command
+  descriptor above.
+
+Conclusion
+The v4.03 offline replay joins a physical stock HCM receive packet to
+original Beaune command mapping, adapter, sequence parsing, and SPS writing.
+It reports successful 3840x2160 SPS results after changing the captured
+command's profile/depth controls. This proves CPU-side packet adaptation and
+header generation for those synthetic variants; it does not prove that the
+AV-CAM request/configuration path can natively produce them, that incoming
+pixels are 10-bit, or that Beaune encoded a frame or the MXF writer completed.
+The separate descriptor/table path at FUN_801405C4/FUN_80140DC0 is not yet
+joined to the SPS replay and should not be conflated with the host command.
+
+Next inspection
+1. Reconcile the actual ARM-host packet field offsets with the word-reversed
+   HCM packet bytes. In the validated replay, host profile byte +0x0B maps to
+   HCM packet byte +8; the tested depth control is HCM byte +0x3F. Trace the
+   host origin of the depth byte back into AV-CAM's row/field writers.
+2. Trace the native menu/config route that could produce the profile/depth
+   pair, then continue to an encoded frame and MXF essence in QEMU.
+3. Separately identify which command or descriptor path invokes
+   FUN_801405C4 and whether it supplies metadata for the 64-byte sequence.
+
+No camera or firmware was changed. No emulator patch or recording was tested.
